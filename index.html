@@ -425,6 +425,8 @@ const MOSQUE="جامع مبارك بن عسكر الهاجري", HALQA="حلقة
 const BLANK="＿";
 
 /* مستويات */
+/* رابط خادم الحفظ المستقل (Google Apps Script). اتركه فارغًا لاستعمال حفظ Claude */
+const WS_API="";
 const LV=[
  {id:"b",name:"مبتدئ",desc:"أسئلة سهلة مباشرة: تذكّر الأبيات والأحكام الأساسية."},
  {id:"m",name:"متوسط",desc:"أسئلة متوسطة: ربط الأحكام بمواضعها وأدلتها، وتطبيقات لحون الأداء وعلامات الوقف."},
@@ -1289,7 +1291,7 @@ function audioPanel(host){
 let chain=Promise.resolve();
 function storeBody(){
   const d=S.doc,at={};
-  Object.keys(d.attempts).forEach(id=>{const a=Object.assign({},d.attempts[id]);if(a.done)delete a.qs;at[id]=a});
+  Object.keys(d.attempts).forEach(id=>{const a=Object.assign({},d.attempts[id]);if(a.loc)return;if(a.done)delete a.qs;at[id]=a});
   return {name:d.name,sid:d.sid,updatedAt:new Date().toISOString(),attempts:at};
 }
 function persist(){
@@ -1303,7 +1305,7 @@ function fillCapBox(){
   if(CAP.admin){
     b.append(el("p","note","أنت المشرف: تجربتك للمسابقة لا تُحفظ، ويمكنك مشاهدة نتائج الطلاب."));
     const d=el("button","btn ghost","لوحة النتائج");d.type="button";d.onclick=dashboard;b.append(d);
-  }else if(!CAP.db||!CAP.uid){
+  }else if((!CAP.db||!CAP.uid)&&!WS_API){
     b.append(el("p","note","لتُحفظ نتيجتك عند المشرف، افتح الرابط وأنت مسجّل الدخول بحسابك في Claude."));
   }
 }
@@ -1383,13 +1385,558 @@ function splash(){
   });
   f.append(form);
   const cap=el("div","capbox");cap.id="capbox";f.append(cap);
+  const sup=el("button","btn ghost","🔐 دخول المشرف: نتائج أوراق المتقدمة");sup.type="button";sup.style.marginTop="12px";sup.onclick=()=>wsEnter(splash);f.append(sup);
   app.append(f);
   fillCapBox();
 }
 
 /* ============ الصفحة الرئيسية: اختيار المستوى والمبحث والعدد ============ */
 const attemptsList=()=>Object.keys(S.doc.attempts).map(id=>S.doc.attempts[id]).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)));
+/* ===== أوراق العمل المعتمدة (المتقدمة أ) — النص كما في الورقة ===== */
+const WS_TOPICS={mq:{name:"المقطوع والموصول",icon:"🔗"},ta:{name:"التاءات",icon:"ة"},rs:{name:"أحكام الرسم العثماني",icon:"ﷲ"}};
+const WS_RAW=[
+/* ---- المقطوع والموصول: ورقة ١ ---- */
+[1,1,"mq",1,"تُقطع (أن) عن (لا) النافية في القرآن في ...... مواضع",["أربعة","تسعة","سبعة","عشرة"],"د"],
+[1,2,"mq",1,"تُقطع (عن) الجارّة عن (ما) الموصولة في .........",["موضع","ثلاثة مواضع","أربعة مواضع","كل القرآن"],"أ"],
+[1,3,"mq",3,"موضع (من ما) الموجود بسورة (المنافقون) ......",["مقطوع","موصول","فيه خلاف والقطع أشهر","فيه خلاف والوصل أشهر"],"ج"],
+[1,4,"mq",1,"تُقطع (حيث) الظرفية عن (ما) في ......",["موضع","ثلاثة مواضع","سبعة مواضع","كل القرآن"],"د"],
+[1,5,"mq",3,"تُرسم (أم من) في قوله تعالى: ﴿⟦أَمْ⟧ ⟦مَنْ⟧ يَكُونُ عَلَيْهِمْ وَكِيلًا ١٠٩﴾ (النساء) ......",["مقطوعة","موصولة","فيها خلاف والقطع أشهر","فيها خلاف والوصل أشهر"],"أ"],
+[1,6,"mq",2,"تُرسم (أنَّمَا) في قوله تعالى: ﴿وَاعْلَمُوٓا۟ أَنَّمَا غَنِمْتُم مِّن شَىْءٍ فَأَنَّ لِلَّهِ خُمُسَهُۥ وَلِلرَّسُولِ﴾ مقطوعة وموصولة والشاهد من الجزرية ....",["خلف المنافقين","ونحل وقعا","وخلف الانفال","ومختلف في الظلة"],"ج"],
+[1,7,"mq",2,"تُقطع (كل) عن (ما) في موضع واحد بسورة إبراهيم وشاهده من الجزرية ......",["يدعون معا","سألتموه","واختلف","خلفتموني"],"ب"],
+[1,8,"mq",3,"تُرسم (بئس ما) في قوله تعالى: ﴿قُلْ ⟦بِئْسَ⟧ ⟦مَا⟧ يَأْمُرُكُم بِهِۦٓ إِيمَـٰنُكُمْ﴾ (البقرة) ......",["مقطوعة","موصولة","مختلف فيها والقطع أشهر","مختلف فيها والوصل أشهر"],"د"],
+[1,9,"mq",2,"الضمير (هم) في قوله تعالى: ﴿يُلَـٰقُوا۟ يَوْمَهُمُ﴾ و﴿يَوْمَهُم بَـٰرِزُونَ﴾ في محل ........ على الترتيب",["رفع - جر","جر - نصب","جر - رفع","رفع - رفع"],"ج"],
+[1,10,"mq",2,"الرسم الصحيح لملء الفراغ: ﴿وَظَنُّوٓا۟ ......... مَلْجَأَ مِنَ ٱللَّهِ إِلَّآ إِلَيْهِ ثُمَّ تَابَ عَلَيْهِمْ لِيَتُوبُوٓا۟ إِنَّ ٱللَّهَ هُوَ ٱلتَّوَّابُ ٱلرَّحِيمُ ١١٨﴾",["أَن لَّا","أَلَّا","بالوجهين والمقدم القطع","بالوجهين والمقدم الوصل"],"أ"],
+[1,11,"mq",3,"الرسم الصحيح لملء الفراغ: ﴿قُل رَّبِّ ......... تُرِيَنِّى مَا يُوعَدُونَ ٩٣﴾",["إِن مَّا","إِمَّا","بالوجهين والمقدم القطع","بالوجهين والمقدم الوصل"],"ب"],
+[1,12,"mq",1,"توصل (كي) الناصبة بـ(لا) النافية في ......",["موضع واحد","ثلاثة مواضع","أربعة مواضع","كل القرآن"],"ج"],
+/* ---- ورقة ٢ ---- */
+[2,1,"mq",2,"في قول الناظم (فأينما كالنحل صل) قصد الناظم بقوله (فأينما) موضع سورة ......",["الشعراء","النحل","الأحزاب","البقرة"],"د"],
+[2,2,"mq",1,"تقطع لام الجر عن مجرورها في ......",["موضعين","أربعة مواضع","ثلاثة مواضع","خمسة مواضع"],"ب"],
+[2,3,"mq",3,"الرسم الصحيح: ﴿فَأَعْرِضْ ......... تَوَلَّىٰ عَن ذِكْرِنَا وَلَمْ يُرِدْ إِلَّا ٱلْحَيَوٰةَ ٱلدُّنْيَا ٢٩﴾",["عَن مَّن","عَمَّن","بالوجهين والمقدم القطع","بالوجهين والمقدم الوصل"],"أ"],
+[2,4,"mq",3,"الرسم الصحيح: ﴿لَقَدْ جِئْتُمُونَا كَمَا خَلَقْنَـٰكُمْ أَوَّلَ مَرَّةٍۭ بَلْ زَعَمْتُم ......... نَّجْعَلَ لَكُم مَّوْعِدًا ٤٨﴾",["أَلَّن","أَن لَّن","القطع","الوصل"],"أ"],
+[2,5,"mq",2,"الرسم الصحيح: ﴿فَذَرْهُمْ يَخُوضُوا۟ وَيَلْعَبُوا۟ حَتَّىٰ يُلَـٰقُوا۟ ......... ٱلَّذِى يُوعَدُونَ ٨٣﴾",["يوم هم","يومهم","بالوجهين والمقدم القطع","بالوجهين والمقدم الوصل"],"ب"],
+[2,6,"mq",1,"تقطع (من) الجارة عن (ما) الموصولة في ......",["موضع واحد","ثلاثة مواضع","موضعين","أربعة مواضع"],"ج"],
+[2,7,"mq",2,"قُطعت (عن) الجارة عن (من) الموصولة في :-",["موضع واحد","ثلاث مواضع","أربعة مواضع","في كل القرآن"],"د"],
+[2,8,"mq",1,"تقطع (إن) مخففة النون عن (ما) في :-",["موضع واحد","موضعين","ثلاثة مواضع","أربعة مواضع"],"أ"],
+[2,9,"mq",1,"وشاهد ذلك من المتن :-",["نهو اقطعوا","والمفتوح صل","إن ما بالرعد","كسر إن ما"],"ج"],
+[2,10,"mq",2,"الشاهد من متن الجزرية على قطع (أن) عن (لا) في قوله تعالى: ﴿أَن لَّا تَعْبُدُوٓا۟ إِلَّا ٱللَّهَ ۖ إِنِّىٓ أَخَافُ عَلَيْكُمْ عَذَابَ يَوْمٍ أَلِيمٍ ٢٦﴾ ......",["ولا إله إلا","وتعبدوا يس","ثاني هود","لا أقول"],"ج"],
+[2,11,"mq",1,"توصل (بئس) بـ(ما) في الرسم العثماني للمصاحف في ........",["أربعة مواضع","موضعين","ثلاثة مواضع","موضع واحد"],"ب"],
+[2,12,"mq",3,"الرسم الصحيح: ﴿...... أُلْقِىَ فِيهَا فَوْجٌ سَأَلَهُمْ خَزَنَتُهَآ أَلَمْ يَأْتِكُمْ نَذِيرٌ ٨﴾",["كُلَّمَا","كُلَّ مَا","بالوجهين والمقدم القطع","بالوجهين والمقدم الوصل"],"د"],
+/* ---- ورقة ٣ ---- */
+[3,1,"mq",3,"تُرسم كلمة (من ما) في قوله تعالى: ﴿وَمَن لَّمْ يَسْتَطِعْ مِنكُمْ طَوْلًا أَن يَنكِحَ ٱلْمُحْصَنَـٰتِ ٱلْمُؤْمِنَـٰتِ فَمِن مَّا مَلَكَتْ أَيْمَـٰنُكُم مِّن فَتَيَـٰتِكُمُ ٱلْمُؤْمِنَـٰتِ﴾ ......",["مقطوعة","موصولة","فيها خلاف والقطع أشهر","فيها خلاف والوصل أشهر"],"أ"],
+[3,2,"mq",3,"تُرسم كلمة (أن لن) في قوله تعالى: ﴿أَيَحْسَبُ ٱلْإِنسَـٰنُ ⟦أَنْ⟧ ⟦لَّنْ⟧ نَّجْمَعَ عِظَامَهُۥ﴾ ......",["مقطوعة","موصولة","فيها خلاف والقطع أشهر","فيها خلاف والوصل أشهر"],"ب"],
+[3,3,"mq",3,"ودليل ذلك من المتن :-",["ألن ..... نجمع","أن لن .... نجمع","نجعلا","لم ترد في المتن"],"أ"],
+[3,4,"mq",1,"تقطع (أم) عن (من) الموصولة في الرسم العثماني للمصاحف في ...",["ثلاثة مواضع","موضع واحد","أربعة مواضع","موضعين"],"ج"],
+[3,5,"mq",2,"تُرسم كلمة (أم من) في قوله تعالى: ﴿⟦أَمْ⟧ ⟦مَنْ⟧ لَّا يَهِدِّىٓ إِلَّآ أَن يُهْدَىٰ فَمَا لَكُمْ كَيْفَ تَحْكُمُونَ ٣٥﴾ (يونس) ......",["مقطوعة","موصولة","فيها خلاف والقطع أشهر","فيها خلاف والوصل أشهر"],"ب"],
+[3,6,"mq",2,"وردت (في) مقطوعة عن (ما) في عدة مواضع منها سورة ......",["الشعراء","الفرقان","الأعراف","الأحزاب"],"أ"],
+[3,7,"mq",2,"الرسم الصحيح: ﴿ذَٰلِكَ ......... يَكُن رَّبُّكَ مُهْلِكَ ٱلْقُرَىٰ بِظُلْمٍ وَأَهْلُهَا غَـٰفِلُونَ ١٣١﴾",["أن لم","ألَّم","بالوجهين والمقدم القطع","بالوجهين والمقدم الوصل"],"أ"],
+[3,8,"mq",3,"الرسم الصحيح: ﴿فَلَمَّا عَتَوْا۟ ......... نُهُوا۟ عَنْهُ قُلْنَا لَهُمْ كُونُوا۟ قِرَدَةً خَـٰسِـِٔينَ ١٦٦﴾",["عمَّا","عن ما","بالوجهين والمقدم القطع","بالوجهين والمقدم الوصل"],"ب"],
+[3,9,"mq",1,"تقطع (إنَّ) عن (ما) في :-",["موضع واحد","ثلاثة مواضع","أربعة مواضع","كل القرآن"],"أ"],
+[3,10,"mq",1,"تقطع (أنَّ) عن (ما) في :-",["موضعين","ثلاث مواضع","أربع مواضع","كل القرآن"],"أ"],
+[3,11,"mq",1,"ودليلك من المتن :-",["كسر إنما الانعام","الانعام","والمفتوح","والمفتوح يدعون معا"],"د"],
+[3,12,"mq",2,"قال الناظم رحمه الله (وخلف الانفال ونحل وقعا) يقصد بخلف الانفال الخلف في :-",["إنّ مع ما","أنّ مع ما","إن مع ما","أم مع ما"],"أ"],
+/* ---- التاءات: ورقة ٤ ---- */
+[4,1,"ta",2,"وردت كلمة ((رحمت)) بالتاء المبسوطة في سورة الزخرف في ........",["موضع","أربعة مواضع","ثلاثة مواضع","موضعين"],"د"],
+[4,2,"ta",2,"وردت كلمة (وَمَعْصِيَتِ) بالتاء المبسوطة في الرسم العثماني للمصاحف في .......",["موضع واحد","ثلاثة مواضع","أربعة مواضع","في كل القرآن"],"د"],
+[4,3,"ta",1,"وردت كلمة ﴿نِعْمَتَ﴾ بالتاء المبسوطة في القرآن في .........",["أحد عشر موضعًا","اثني عشر موضعا","سبعة مواضع","كل القرآن"],"أ"],
+[4,4,"ta",1,"وردت كلمة ﴿ٱمْرَأَتُ﴾ بالتاء المبسوطة في القرآن في ......... مواضع",["ثلاثة","سبعة","خمسة","كل القرآن"],"ب"],
+[4,5,"ta",2,"وردت كلمة ﴿سُنَّتُ﴾ بالتاء المبسوطة ثلاث مرات بسورة ........",["الأنفال","غافر","فاطر","الدخان"],"ج"],
+[4,6,"ta",2,"(نعمتها ثلاث نحل ابراهم ....) موضع الشاهد بقول الناظم (نعمتها) سورة:",["الزخرف","البقرة","الأحزاب","آل عمران"],"ب"],
+[4,7,"ta",2,"قول الناظم رحمه الله (لعنت بها) يدل على موضع سورة ......",["البقرة","النور","آل عمران","لقمان"],"ج"],
+[4,8,"ta",2,"دليل كتابة كلمة (رَحْمَتِ) بالتاء المبسوطة في قوله تعالى: ﴿ذِكْرُ رَحْمَتِ رَبِّكَ عَبْدَهُۥ زَكَرِيَّآ﴾ :-",["الأعراف","روم","هود","كاف"],"د"],
+[4,9,"ta",1,"وردت كلمة ﴿لَعْنَتَ﴾ بالتاء المبسوطة في الرسم العثماني للمصاحف في ......",["موضعين","أربعة مواضع","ثلاثة مواضع","موضع واحد"],"أ"],
+[4,10,"ta",1,"وردت كلمة ﴿شَجَرَتَ﴾ بالتاء المبسوطة في القرآن في .........",["موضعين","موضع","ثلاثة مواضع","كل القرآن"],"ب"],
+[4,11,"ta",3,"كلمة (نعمت) في قوله تعالى: ﴿وَأَمَّا ⟦بِنِعْمَتِ⟧ رَبِّكَ فَحَدِّثْ ١١﴾ ......",["صحيحة من حيث الرسم","غير صحيحة لأنها بالتاء المربوطة","فيها خلاف والعمل على البسط","فيها خلاف والعمل على أنها مربوطة"],"ب"],
+[4,12,"ta",3,"قرأ حفص رحمه الله كلمة (غيابت) من قوله ﴿وَأَلْقُوهُ فِى غَيَـٰبَتِ ٱلْجُبِّ يَلْتَقِطْهُ بَعْضُ ٱلسَّيَّارَةِ﴾ بـ ......",["الجمع","الإفراد","جواز الوجهين مع تقديم الإفراد","جواز الوجهين مع تقديم الجمع"],"ب"],
+/* ---- ورقة ٥ ---- */
+[5,1,"ta",3,"الرسم الصحيح: ﴿فَرَوْحٌ وَرَيْحَانٌ ......... نَعِيمٍ ٨٩﴾",["وَجَنَّتُ","وَجَنَّةُ","بالوجهين والمقدم التاء المربوطة","بالوجهين والمقدم التاء المبسوطة"],"أ"],
+[5,2,"ta",3,"قال ابن الجزري: \"فطرت بقيت وابنت وكلمت\" قصد الناظم بكلمة (بقيت) الموضع الأول الذي في سورة .....",["البقرة","هود","الروم","يوسف"],"ب"],
+[5,3,"ta",3,"قال الناظم (وكل ما اختلف جمعًا وفردًا فيه بالتا عرف) ومن هذه الكلمات المختلف فيها :-",["وَمَعْصِيَتِ","وَلَاتَ","جِمَـٰلَتٌ","قُرَّتُ"],"ج"],
+[5,4,"ta",3,"قرأ حفص كلمة (ثمرت) من قوله ﴿وَمَا تَخْرُجُ مِن ثَمَرَٰتٍ مِّنْ أَكْمَامِهَا﴾ بـ ......",["الإفراد","الجمع","جواز الوجهين مع تقديم الإفراد","جواز الوجهين مع تقديم الجمع"],"ب"],
+[5,5,"ta",2,"(أوسط الاعراف وكل ما اختلف) الضبط الصحيح لنهاية كلمة (أوسط، وكل) على الترتيب ......",["الفتح والضم","الضم والكسر","الضم والضم","الفتح والكسر"],"أ"],
+[5,6,"ta",2,"كلمة (امرأت) في قوله ﴿قَالَتِ ٱمْرَأَتُ ٱلْعَزِيزِ ٱلْـَٔـٰنَ حَصْحَصَ ٱلْحَقُّ﴾ :-",["صحيحة من حيث الرسم","غير صحيحة لأنها بالتاء المربوطة","فيها خلاف والعمل على البسط","فيها خلاف والعمل على أنها مربوطة"],"أ"],
+[5,7,"ta",2,"(ورحمت الزخرف بالتا زبره الاعراف روم هود كاف البقرة) ضبط آخر كلمة هود ......",["الفتح","الضم","الكسر","السكون"],"أ"],
+[5,8,"ta",3,"الآية التي لا تنطبق عليها هذه القاعدة (وكل ما اختلف جمعا وفردا فيه بالتاء عرف) ......",["﴿وَتَمَّتْ كَلِمَتُ رَبِّكَ ٱلْحُسْنَىٰ﴾","﴿وَتَمَّتْ كَلِمَتُ رَبِّكَ صِدْقًا وَعَدْلًا﴾","﴿وَأَلْقُوهُ فِى غَيَـٰبَتِ ٱلْجُبِّ﴾","﴿وَمَا تَخْرُجُ مِن ثَمَرَٰتٍ مِّنْ أَكْمَامِهَا﴾"],"أ"],
+[5,9,"ta",1,"الرسم الصحيح: ﴿...... ٱللَّهِ ٱلَّتِى فَطَرَ ٱلنَّاسَ عَلَيْهَا﴾",["فطرة","فطرت","بالوجهين والمقدم التاء المبسوطة","بالوجهين والمقدم التاء المربوطة"],"ب"],
+[5,10,"ta",1,"الرسم الصحيح: ﴿وَمَرْيَمَ ...... عِمْرَٰنَ ٱلَّتِىٓ أَحْصَنَتْ فَرْجَهَا﴾",["ابنة","ابنت","بالوجهين والمقدم التاء المبسوطة","بالوجهين والمقدم التاء المربوطة"],"ب"],
+[5,11,"ta",1,"الرسم الصحيح: ﴿وَإِنِ ...... خَافَتْ مِنۢ بَعْلِهَا نُشُوزًا أَوْ إِعْرَاضًا﴾",["امْرَأَةٌ","امْرَأَتٌ","بالوجهين والمقدم التاء المبسوطة","بالوجهين والمقدم التاء المربوطة"],"أ"],
+[5,12,"ta",3,"الرسم الصحيح: ﴿...... ٱللَّهِ ٱلَّتِى قَدْ خَلَتْ مِن قَبْلُ ۖ وَلَن تَجِدَ ...... ٱللَّهِ تَبْدِيلًا ٢٣﴾ (الفتح)",["سنة - لسنة","سنة - لسنت","سنت - لسنت","سنت - لسنة"],"أ"],
+/* ---- أحكام الرسم العثماني: ورقة ٦ ---- */
+[6,1,"rs",1,"من أمثلة الحذف الذي يؤثر على التجويد :-",["عٓسٓقٓ","نُجِّى","ٱلَّيْلِ","يَدْعُ"],"د"],
+[6,2,"rs",2,"من أحكام الرسم العثماني للكلمتين (ٱلزَّكَوٰةَ) و(وَلَيَكُونًا) على الترتيب :-",["إبدال يؤثر على التجويد - إبدال لا يؤثر على التجويد","حذف لا يؤثر على التجويد - إبدال لا يؤثر على التجويد","إبدال لا يؤثر على التجويد - إبدال يؤثر على التجويد","زيادة لا تؤثر على التجويد - إبدال يؤثر على التجويد"],"ج"],
+[6,3,"rs",2,"أي من الخيارات التالية لا يدخل ضمن قواعد الرسم العثماني :-",["المقطوع والموصول","التاءات","الحذف","الصفات"],"د"],
+[6,4,"rs",2,"المحذوف من الرسم العثماني في قوله تعالى (قٓ) هو :-",["اسم الحرف","رسم الحرف","الألف","الفاء"],"أ"],
+[6,5,"rs",2,"من أحكام الرسم العثماني في قوله تعالى (أَيُّهَ) على الترتيب :-",["الهمز - حذف يؤثر على التجويد","الهمز - إبدال يؤثر على التجويد","الهمز - حذف لا يؤثر على لتجويد","الإبدال - زيادة لا تؤثر على لتجويد"],"أ"],
+[6,6,"rs",3,"كلمة اجتمع بها ثلاثة من أحكام الرسم العثماني :-",["عُلَمَـٰٓؤُا۟","غَيَـٰبَتِ","أَتُمِدُّونَنِ","ٱلْمَلَؤُا۟"],"أ"],
+[6,7,"rs",1,"من أمثلة الحذف الذي يؤثر على التجويد ......",["دَعَانِ","ٱلَّيْلِ","مَلِكِ","نُجِّى"],"أ"],
+[6,8,"rs",1,"من أمثلة الإبدال الذي يؤثر على التجويد ......",["لَنَسْفَعًۢا","ٱلصَّلَوٰةَ","ٱلزَّكَوٰةَ","وَلَاتَ"],"أ"],
+[6,9,"rs",1,"من أمثلة الزيادة التي لا تؤثر في التجويد ......",["فَـَٔاوُ","أُوْلَـٰٓئِكَ","ءَاتَىٰنِ","نُجِّى"],"ب"],
+[6,10,"rs",3,"اجتمع من أحكام الرسم العثماني في كلمة (تَرَٰٓءَا) :-",["الحذف و الزيادة","الهمز و الإبدال والحذف","الهمز و الزيادة والحذف","الهمز و الزيادة"],"ب"],
+[6,11,"rs",1,"من أمثلة الإبدال الذي لا يؤثر على التجويد :-",["إِذَا","ٱلْحَيَوٰةِ","نِعْمَت","وَكَأَيِّن"],"ب"],
+[6,12,"rs",2,"من أمثلة الحذف الذي لا يؤثر على التجويد ......",["وَنُذُر","يَشْفِينِ","جَاءُو","وَيَمْحُ"],"ج"],
+/* ---- ورقة ٧ ---- */
+[7,1,"rs",2,"حكم الحذف في كلمتي (يَدْعُ) و(ٱلَّيْلِ) على الترتيب من حيث التأثير على التجويد :-",["الأول يؤثر والثاني لا يؤثر","الأول لا يؤثر والثاني يؤثر","كلاهما يؤثر","كلاهما لا يؤثر"],"أ"],
+[7,2,"rs",3,"أقرب الكلمات حكمًا من حيث أحكام الرسم العثماني لكلمة (لَنَسْفَعًۢا) ......",["وَكَأَيِّن","وَلَيَكُونًا","شَجَرَتَ","جَنَّتِ"],"ب"],
+[7,3,"rs",3,"المحذوف في قوله تعالى (الٓمٓ) هو ......",["صفة الحرف","رسم الحرف","مخرج الحرف","اسم الحرف"],"د"],
+[7,4,"rs",1,"الكلمة التي بها زيادة بين الكلمات الآتية هي :-",["دَاوُۥدُ","نُجِّى","بِأَيْيْدٍ","جميع ما سبق"],"ج"],
+[7,5,"rs",1,"من أمثلة الزيادة التي لا تؤثر في التجويد ......",["فَـَٔاوُ","أُوْلَـٰٓئِكَ","ءَاتَىٰنِ","نُجِّى"],"ب"],
+[7,6,"rs",1,"الكلمة التي تنتمي في رسمها لقاعدة الزيادة ......",["فَسْـَٔلْ","وَٱلَّيْلِ","بِأَيْيْدٍ","جميع ما سبق"],"ج"],
+[7,7,"rs",1,"قاعدة الرسم في كلمة (رَحْمَتَ) ......",["الحذف","الإبدال","الزيادة","الهمز"],"ب"],
+[7,8,"rs",2,"القاعدة التي يندرج تحتها كلمة (لِلَّذِينَ) هي قاعدة ......",["الزيادة","الإبدال","الحذف","الوصل"],"ج"],
+[7,9,"rs",1,"من أمثلة الإبدال الذي لا يؤثر على التجويد ......",["ٱلرِّبَوٰا۟","وَلَاتَ","فِطْرَتَ","وَلَيَكُونًا"],"أ"],
+[7,10,"rs",1,"من أمثلة الحذف الذي يؤثر على التجويد ......",["نُجِّى","ءَاتَىٰنِ","فَسْـَٔلْ","ٱلدَّاعِ"],"د"],
+[7,11,"rs",3,"اجتمع من أحكام الرسم العثماني في كلمة (تَبَوَّءُو) :-",["الحذف والزيادة","الهمز والإبدال","الهمز والحذف","الهمز والزيادة"],"ج"],
+[7,12,"rs",3,"اجتمع من أحكام الرسم العثماني في كلمة (أَسَـَٔوا۟) :-",["الحذف والزيادة","الهمز والإبدال والحذف","الهمز والزيادة والحذف","الهمز والزيادة"],"ج"]
+];
+const WS_BANK=WS_RAW.map(([s,n,t,lv,q,o,a],i)=>({id:"w"+s+"_"+n,s,n,t,lv:lv-1,q:q.replace(/[⟦⟧]/g,""),qh:q,o,a:"أبجد".indexOf(a.replace("أ","أ")) ,ord:i}));
+
+/* ============ أوراق المتقدمة ============ */
+const WS_LET=["أ","ب","ج","د"];
+const WS_DEF_H="16y8urvd3zw";
+const wsHash=s=>{let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return (4294967296*(2097151&h2)+(h1>>>0)).toString(36)};
+const wsCodeH=c=>wsHash("wsk|"+String(c).trim().replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+const WSS={sel:{lv:0,tps:["mq","ta","rs"],n:10},doc:null,A:null,i:0};
+const wsPool=(lv,tps)=>WS_BANK.filter(q=>q.lv===lv&&tps.includes(q.t));
+let wsChain=Promise.resolve();
+const wsLK=()=>"wsl|"+S.sid;
+function wsLocalAll(){try{return JSON.parse(localStorage.getItem(wsLK())||"{}")}catch(_){return {}}}
+function wsLocalPut(A){try{const o=wsLocalAll();o[A.id]=A;localStorage.setItem(wsLK(),JSON.stringify(o))}catch(_){}}
+function wsLocalDel(id){try{const o=wsLocalAll();delete o[id];localStorage.setItem(wsLK(),JSON.stringify(o))}catch(_){}}
+const wsLvName=A=>A.rv?"مراجعة أخطائي":(LV[A.lv]?LV[A.lv].name:"");
+async function wsMine(){
+  const all=Object.assign({},wsLocalAll());
+  try{
+    if(WS_API){const r=await wsApi({action:"mine",sid:S.sid});if(r&&r.ok)(r.rows||[]).forEach(a=>{if(!all[a.id]||(a.items||[]).length>(all[a.id].items||[]).length)all[a.id]=a})}
+    else{await wsLoadOwn();Object.values(WSS.doc.attempts).forEach(a=>{if(!all[a.id])all[a.id]=a})}
+  }catch(_){}
+  return Object.values(all).sort((a,b)=>String(a.startedAt).localeCompare(String(b.startedAt)));
+}
+function wsWrongIds(list){const last={};list.forEach(a=>(a.items||[]).forEach(it=>{if(it)last[it.q]=it.ok}));return WS_BANK.filter(q=>last[q.id]===false).map(q=>q.id)}
+async function wsBegin(qs,extra){
+  await wsLoadOwn();
+  const A=Object.assign({id:newId(),n:qs.length,startedAt:new Date().toISOString(),done:false,total:0,pct:0,items:[],qids:qs.map(q=>q.id)},extra);
+  if(!A.rv)WSS.doc.attempts[A.id]=A;
+  WSS.A=A;WSS.i=0;WSS.saved=null;wsPersist();wsQuestion();
+}
+function wsBody(){return {name:S.name,sid:S.sid,updatedAt:new Date().toISOString(),attempts:WSS.doc.attempts}}
+async function wsApi(o){
+  const r=await fetch(WS_API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(o)});
+  return await r.json();
+}
+async function wsSave(name,data){
+  if(CAP.dl)return CAP.dl.save({filename:name,data});
+  const b=new Blob([data],{type:"application/octet-stream"});const u=URL.createObjectURL(b);
+  const a=document.createElement("a");a.href=u;a.download=name.replace("أوراق-المتقدمة","awraq-almutaqaddima");document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),4000);
+}
+function wsPersist(){
+  if(WSS.A){wsLocalPut(WSS.A);if(WSS.A.rv)return}
+  if(WS_API){
+    if(S.admin||!WSS.A)return;
+    const body={action:"save",name:S.name,sid:S.sid,attempt:WSS.A};
+    wsChain=wsChain.then(()=>wsApi(body)).then(r=>{WSS.saved=r&&r.ok?"ok":"fail"},()=>{WSS.saved="fail"});
+    return;
+  }
+  if(!S.save||!WSS.doc)return;
+  const body=wsBody();
+  wsChain=wsChain.then(()=>CAP.db.doc("ws/"+CAP.uid).set(body)).then(()=>{WSS.saved="ok"},()=>{WSS.saved="fail"});
+}
+async function wsLoadOwn(){
+  if(WSS.doc)return;
+  WSS.doc={attempts:{}};
+  if(S.save){try{const sn=await CAP.db.doc("ws/"+CAP.uid).get();if(sn.exists){const d=sn.data();WSS.doc={attempts:d.attempts||{}}}}catch(_){}}
+}
+function wsHome(){
+  clear();
+  const sel=WSS.sel;
+  const f=el("section","frame");
+  f.append(lattice(),arch(true),el("h2",null,"أوراق المتقدمة"));
+  f.append(el("div","who",MOSQUE+" · "+HALQA+" · رقم الطالب: "+S.sid));
+  f.append(el("p","about","أسئلة أوراق العمل المعتمدة في الحلقة بنصّها وترتيبها كما في الورقة. تُحفظ نتيجتك عند المشرف."));
+  const pend=Object.values(wsLocalAll()).filter(a=>!a.done&&(a.items||[]).filter(Boolean).length<a.n).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
+  if(pend){
+    const box=el("div","resume");box.style.cssText="border:2px dashed var(--gold,#b8923a);border-radius:14px;padding:12px;margin:10px 0;display:grid;gap:8px";
+    const done=(pend.items||[]).filter(Boolean).length;
+    box.append(el("b",null,"لديك ورقة لم تكتمل"),el("span",null,`أجبت عن ${toAr(done)} من ${toAr(pend.n)} (${pend.rv?"مراجعة أخطائي":wsLvName(pend)})`));
+    const rb=el("div","actions");
+    const c1=el("button","btn","أكمل من حيث توقفت");c1.type="button";
+    c1.onclick=async()=>{await wsLoadOwn();if(!pend.rv)WSS.doc.attempts[pend.id]=pend;WSS.A=pend;WSS.i=(pend.items||[]).filter(Boolean).length;WSS.saved=null;wsQuestion()};
+    const c2=el("button","btn ghost","تجاهلها");c2.type="button";c2.onclick=()=>{wsLocalDel(pend.id);wsHome()};
+    rb.append(c1,c2);box.append(rb);f.append(box);
+  }
+  const mt=el("div","actions");
+  const mb=el("button","btn ghost","📊 نتائجي");mb.type="button";mb.onclick=wsMyResults;
+  const wb=el("button","btn ghost","🔁 أخطائي …");wb.type="button";wb.disabled=true;
+  mt.append(mb,wb);f.append(mt);
+  wsMine().then(list=>{const w=wsWrongIds(list);wb.textContent="🔁 أخطائي ("+toAr(w.length)+")";wb.disabled=!w.length;
+    wb.onclick=()=>{const qs=WS_BANK.filter(q=>w.includes(q.id));wsBegin(qs,{rv:true,lv:null,tps:[...new Set(qs.map(q=>q.t))]})}});
+  f.append(el("h3","sec","١. اختر المستوى"));
+  const grid=el("div","pick-grid");
+  const cards=LV.map((L,i)=>{const b=el("button","pick lv"+i);b.type="button";b.append(el("b",null,L.name),el("span",null,L.id==="b"?"أسئلة المستوى الأول في الورقة":L.id==="m"?"أسئلة المستوى الثاني في الورقة":"أسئلة المستوى الثالث في الورقة"));b.onclick=()=>{sel.lv=i;paint()};grid.append(b);return b});
+  f.append(grid);
+  const th=el("div","tophead");th.append(el("h3","sec","٢. اختر بابًا أو أكثر"));
+  const allB=el("button","btn ghost small","");allB.type="button";th.append(allB);f.append(th);
+  const tl=el("div","topic-list"),hint=el("p","hint");f.append(tl,hint);
+  const keys=Object.keys(WS_TOPICS);
+  const tb=keys.map(t=>{const b=el("button","topic");b.type="button";const ic=el("span","ic",WS_TOPICS[t].icon);const cnt=el("em","new","");b.append(ic,el("span",null,WS_TOPICS[t].name),cnt);
+    b.onclick=()=>{if(sel.tps.includes(t)){if(sel.tps.length>1)sel.tps=sel.tps.filter(x=>x!==t)}else sel.tps=keys.filter(x=>sel.tps.includes(x)||x===t);paint()};tl.append(b);return {t,b,ic,cnt}});
+  allB.onclick=()=>{sel.tps=sel.tps.length===keys.length?[sel.tps[0]]:keys.slice();paint()};
+  f.append(el("h3","sec","٣. عدد الأسئلة"));
+  const st=el("div","stepper");
+  const minus=el("button","btn ghost","−");minus.type="button";minus.setAttribute("aria-label","أنقص");
+  const plus=el("button","btn ghost","+");plus.type="button";plus.setAttribute("aria-label","أزد");
+  const num=el("input");num.type="number";num.setAttribute("aria-label","عدد الأسئلة");num.style.cssText="width:5em;text-align:center;font-size:1.2rem";
+  const rng=el("input");rng.type="range";rng.step=1;rng.setAttribute("aria-label","عدد الأسئلة");
+  const allN=el("button","btn ghost small","كل الأسئلة");allN.type="button";
+  st.append(minus,num,plus,allN);f.append(st,rng);
+  const avl=el("p","hint");f.append(avl);
+  const lim=()=>{const a=wsPool(sel.lv,sel.tps).length;return {a,lo:Math.min(5,a)}};
+  const setN=n=>{const {a,lo}=lim();n=Math.max(lo,Math.min(a,Math.round(+n)||lo));sel.n=n;num.value=n;rng.value=n};
+  minus.onclick=()=>setN(sel.n-1);plus.onclick=()=>setN(sel.n+1);rng.oninput=()=>setN(+rng.value);num.onchange=()=>setN(+num.value);
+  allN.onclick=()=>setN(lim().a);
+  function paint(){
+    cards.forEach((b,i)=>{b.classList.toggle("on",sel.lv===i);b.setAttribute("aria-pressed",sel.lv===i)});
+    tb.forEach(({t,b,ic,cnt})=>{const on=sel.tps.includes(t);b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);ic.textContent=on?"✓":WS_TOPICS[t].icon;cnt.textContent=toAr(wsPool(sel.lv,[t]).length)+" سؤالًا"});
+    hint.textContent="المحدد: "+sel.tps.map(t=>WS_TOPICS[t].name).join(" + ")+". تُعرض أول الأسئلة بترتيبها المتسلسل في الورقة كما هي، دون خلط أو حذف من الوسط.";
+    allB.textContent=sel.tps.length===keys.length?"إلغاء التحديد (الأول فقط)":"تحديد كل الأبواب";
+    const {a,lo}=lim();rng.min=lo;rng.max=Math.max(a,lo);num.min=lo;num.max=a;
+    avl.textContent=`المتاح في هذا المستوى والأبواب: ${toAr(a)} سؤالًا (الأدنى ${toAr(lo)}).`;
+    setN(sel.n);
+  }
+  paint();
+  const err=el("p","err");err.setAttribute("role","alert");f.append(err);
+  const go=el("button","btn big","ابدأ أوراق المتقدمة");go.type="button";
+  go.onclick=async()=>{
+    const pool=wsPool(sel.lv,sel.tps);
+    if(!pool.length){err.textContent="لا توجد أسئلة لهذا الاختيار.";return}
+    let qs=pool.slice();
+    qs=qs.slice(0,sel.n);
+    qs.sort((a,b)=>a.ord-b.ord);
+    wsBegin(qs,{lv:sel.lv,tps:sel.tps.slice()});
+  };
+  const acts=el("div","actions");acts.append(go);
+  const bk=el("button","btn ghost","رجوع");bk.type="button";bk.onclick=home;acts.append(bk);
+  f.append(acts);
+  if(!S.save&&!WS_API)f.append(el("p","savenote bad",S.admin?"حساب المشرف: التجربة لا تُحفظ.":"لن تُحفظ نتيجتك عند المشرف لأنك لم تدخل بحسابك."));
+  app.append(f);
+}
+const wsRich=(tag,cls,t)=>{const e=el(tag,cls);String(t).split(/(⟦[^⟧]*⟧)/).forEach(p=>{if(p[0]==="⟦"){const u=el("u",null,p.slice(1,-1));u.style.cssText="text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px";e.append(u)}else if(p)e.append(document.createTextNode(p))});return e};
+const WS_VERSE={w1_1:1,w1_2:3,w1_3:4,w1_4:5,w1_5:4,w1_6:6,w1_7:7,w1_8:7,w1_9:12,w1_10:1,w1_12:11,
+w2_1:10,w2_2:13,w2_3:12,w2_4:11,w2_5:12,w2_6:4,w2_7:12,w2_8:3,w2_9:3,w2_10:2,w2_12:7,
+w3_1:4,w3_2:11,w3_3:11,w3_4:4,w3_5:4,w3_6:8,w3_7:11,w3_8:3,w3_9:5,w3_10:5,w3_11:6,w3_12:6,
+w4_1:15,w4_2:18,w4_3:16,w4_4:18,w4_5:19,w4_6:16,w4_7:17,w4_8:15,w4_9:17,w4_10:19,w4_11:16,
+w5_1:20,w5_2:20,w5_3:21,w5_5:21,w5_6:18,w5_7:15,w5_8:21,w5_9:20,w5_10:20,w5_11:18,w5_12:19};
+function verseBoxAt(i,label){
+  if(!VCLIP[i])return null;
+  const box=el("div","versebox");
+  const t=el("div","vtx");t.append(el("span",null,VERSES[i].r),el("i",null," ❖ "),el("span",null,VERSES[i].l));
+  box.append(el("small",null,label),t);
+  const row=el("div","vrow");const btns=[];
+  VREADERS.forEach(([nm],r)=>{const b=el("button","btn ghost vbtn","🔊 "+nm);b.type="button";b.dataset.lb="🔊 "+nm;b.onclick=()=>vaPlay(i,b,r);btns.push(b);row.append(b)});
+  box.append(el("small",null,"اختر القارئ للاستماع"),row);
+  box._play=()=>vaPlay(i,btns[vr],vr);
+  return box;
+}
+async function wsMyResults(){
+  clear();
+  const f=el("section","frame");f.append(lattice(),el("h2",null,"نتائجي في أوراق المتقدمة"),el("div","who",S.name+" · رقم الطالب: "+S.sid));
+  const hold=el("div");hold.append(el("p","note","جارٍ التحميل..."));f.append(hold);
+  const acts=el("div","actions");const bk=el("button","btn ghost","رجوع");bk.type="button";bk.onclick=wsHome;acts.append(bk);f.append(acts);app.append(f);
+  const list=(await wsMine()).filter(a=>a.done);
+  hold.replaceChildren();
+  const main=list.filter(a=>!a.rv);
+  if(!list.length){hold.append(el("p","note","لا توجد نتائج بعد. أكمل ورقة وستظهر هنا."));return}
+  if(main.length){
+    const avg=Math.round(main.reduce((a,x)=>a+(x.pct||0),0)/main.length),best=Math.max(...main.map(x=>x.pct||0));
+    const st=el("div","stats");[[main.length,"أوراق مكتملة"],[avg+"٪","متوسطك"],[best+"٪","أفضل نتيجة"]].forEach(([n,t])=>{const d=el("div","stat");d.append(el("b",null,String(n)),el("span",null,t));st.append(d)});hold.append(st);
+    hold.append(el("h3","sec","تقدّمك (آخر ١٠ أوراق)"));
+    const bars=el("div");bars.style.cssText="display:flex;align-items:flex-end;gap:6px;height:90px;direction:ltr;margin-bottom:10px";
+    main.slice(-10).forEach(a=>{const c=el("div");c.style.cssText="flex:0 1 48px;display:grid;gap:2px;justify-items:center;align-content:end;height:100%";const bar=el("div");bar.style.cssText="width:100%;border-radius:6px 6px 0 0;background:var(--accent,#1f7a5c);height:"+Math.max(4,a.pct||0)*0.7+"px";bar.title=(a.pct||0)+"٪";c.append(el("small",null,toAr(a.pct||0)),bar);bars.append(c)});hold.append(bars);
+  }
+  const t=el("table"),hd=el("tr");["التاريخ","النوع","الدرجة","النسبة"].forEach(h=>hd.append(el("th",null,h)));t.append(hd);
+  list.slice().reverse().forEach(a=>{const tr=el("tr");[[fmt(a.finishedAt||a.startedAt),"التاريخ"],[wsLvName(a)+" · "+a.tps.map(x=>WS_TOPICS[x].name).join(" + "),"النوع"],[toAr(a.total)+" / "+toAr(a.n),"الدرجة"],[toAr(a.pct||0)+"٪","النسبة"]].forEach(([x,l])=>{const td=el("td",null,x);td.dataset.l=l;tr.append(td)});t.append(tr)});
+  const w=el("div","tbl");w.append(t);hold.append(w);
+}
+function wsQuestion(){
+  if(typeof vaStop==="function")vaStop();
+  clear();
+  const A=WSS.A,n=A.n,Q=WS_BANK.find(x=>x.id===A.qids[WSS.i]);
+  const top=el("div","topbar");
+  const left=el("div");left.append(el("div","lvl-name","أوراق المتقدمة · "+wsLvName(A)),el("div","who",S.name));
+  top.append(left,el("div","qcount",`السؤال ${toAr(WSS.i+1)} من ${toAr(n)}`));
+  const dots=el("div","prog");dots.setAttribute("role","progressbar");dots.setAttribute("aria-valuemin",0);dots.setAttribute("aria-valuemax",n);dots.setAttribute("aria-valuenow",WSS.i);
+  const pf=el("i");pf.style.width=Math.round(WSS.i/n*100)+"%";dots.append(pf);
+  const card=el("section","frame q");
+  card.append(el("div","qtag",WS_TOPICS[Q.t].name+" · الورقة "+toAr(Q.s)+" · س"+toAr(Q.n)));
+  card.append(wsRich("p","qtext",Q.qh||Q.q));
+  const g=el("div","opts");const btns=[];
+  Q.o.forEach((t,i)=>{const b=el("button","opt");b.type="button";b.append(el("span","mk",WS_LET[i]),el("span","tx",t));b._i=i;btns.push(b);g.append(b)});
+  card.append(g);
+  const fbBox=el("div");card.append(fbBox);
+  btns.forEach(b=>b.addEventListener("click",()=>{
+    if(A.items[WSS.i])return;
+    const ok=b._i===Q.a;
+    btns.forEach(x=>{x.disabled=true;if(x._i===Q.a)x.classList.add("good");else if(x===b)x.classList.add("bad");else x.classList.add("dim")});
+    A.items[WSS.i]={q:Q.id,c:b._i,ok};
+    A.total=A.items.filter(x=>x&&x.ok).length;A.pct=Math.round(A.total/n*100);
+    const last=WSS.i===n-1;
+    if(last){A.done=true;A.finishedAt=new Date().toISOString()}
+    wsPersist();
+    const fb=el("div","fb "+(ok?"good":"bad"));fb.setAttribute("role","status");
+    const vd=el("div","verdict");vd.append(el("span","vi",ok?"✓":"✕"),el("strong",null,pick(ok?WORD_OK:WORD_NO)));fb.append(vd);
+    if(!ok){const c=el("div","correct");c.append(el("small",null,"الإجابة الصحيحة"),el("b",null,WS_LET[Q.a]+" — "+Q.o[Q.a]));fb.append(c)}
+    fbBox.append(fb);
+    const vi=WS_VERSE[Q.id];
+    if(vi!=null){const vb=verseBoxAt(vi,"البيت من المنظومة");if(vb){fbBox.append(vb);if(skin.va==="auto")vb._play()}}
+    const ch=pick(ok?CHEER_OK:CHEER_NO),poem=el("div","poem");
+    poem.append(el("div",null,ch[0]));if(ch[1])poem.append(el("div",null,ch[1]));
+    poem.append(el("small",null,"— "+ch[2]));fbBox.append(poem);
+    const row=el("div","nextrow");const nx=el("button","btn",last?"عرض النتيجة":"السؤال التالي");nx.type="button";
+    nx.onclick=()=>{if(!last){WSS.i++;wsQuestion()}else wsResult(A)};
+    row.append(nx);fbBox.append(row);nx.focus({preventScroll:true});nx.scrollIntoView({block:"nearest",behavior:"smooth"});
+  }));
+  app.append(top,dots,card);
+}
+function wsResult(A){
+  clear();
+  const f=el("section","frame");f.append(lattice());
+  const h=el("div","res-head");
+  h.append(el("div","eyebrow","نتيجة أوراق المتقدمة"),el("div","res-name",S.name),el("div","who",MOSQUE+" · "+HALQA),el("div","who","رقم الطالب: "+S.sid),el("div","who",wsLvName(A)+" · "+A.tps.map(t=>WS_TOPICS[t].name).join(" + ")));
+  const ring=el("div","ring");ring.style.setProperty("--p",A.pct);
+  const inner=el("div");inner.append(el("b",null,toAr(A.total)+" / "+toAr(A.n)),el("small",null,toAr(A.pct)+"٪"));ring.append(inner);
+  h.append(ring,el("div","grade","التقدير: "+gradeOf(A.pct)),el("p","resmsg",resMsg(A.pct)),el("div","who",SHEIKH));f.append(h);
+  const note=el("p","savenote");
+  if(A.rv){note.textContent="هذه مراجعة تدريبية لأخطائك ولا تُرسل للمشرف. ما أجبت عنه صوابًا خرج من قائمة أخطائك."}
+  else if(S.admin){note.textContent="هذه تجربة بحساب المشرف، ولم تُحفظ النتيجة."}
+  else if(S.save||WS_API){note.textContent="جارٍ حفظ نتيجتك...";wsChain.then(()=>{if(WSS.saved==="ok"){note.textContent="تم حفظ نتيجتك وأُرسلت إلى المشرف.";note.classList.add("ok")}else{note.textContent="تعذّر حفظ النتيجة. صوّر هذه الشاشة وأرسلها للمشرف.";note.classList.add("bad")}})}
+  else{note.textContent="لم تُحفظ النتيجة عند المشرف لأنك لم تدخل بحسابك. صوّر هذه الشاشة وأرسلها له.";note.classList.add("bad")}
+  f.append(note);
+  const acts=el("div","actions");
+  const again=el("button","btn big","أوراق جديدة");again.type="button";again.onclick=wsHome;
+  const hb=el("button","btn ghost","العودة للصفحة الرئيسية");hb.type="button";hb.onclick=home;
+  acts.append(again,hb);f.append(acts);app.append(f);
+  const wrong=A.items.map((x,i)=>({x,i})).filter(o=>o.x&&!o.x.ok);
+  const rv=el("section","frame review");
+  if(!wrong.length)rv.append(el("h3",null,"ما شاء الله، لا توجد أخطاء. بارك الله فيك."));
+  else{rv.append(el("h3",null,`مراجعة الأخطاء (${toAr(wrong.length)})`));
+    wrong.forEach(({x,i})=>{const Q=WS_BANK.find(q=>q.id===x.q);const d=el("details","wr");d.append(el("summary",null,"السؤال "+toAr(i+1)+" — "+(Q.q.length>60?Q.q.slice(0,60)+"…":Q.q)));
+      const b=el("div","rv");b.append(el("div","rq",Q.q),el("div","wrong","إجابتك: "+WS_LET[x.c]+" — "+Q.o[x.c]),el("div","right","الصواب: "+WS_LET[Q.a]+" — "+Q.o[Q.a]));d.append(b);rv.append(d)})}
+  app.append(rv);
+}
+
+/* ---- دخول المشرف برقمه السري ---- */
+async function wsCodeHash(){
+  try{if(CAP.db){const sn=await CAP.db.doc("settings/wscode").get();if(sn.exists&&sn.data().h)return sn.data().h}}catch(_){}
+  return WS_DEF_H;
+}
+function wsGate(back){
+  clear();
+  const f=el("section","frame");f.append(lattice(),arch(true),el("h2",null,"لوحة أوراق المتقدمة"),el("div","who","دخول المشرف"));
+  const form=el("form");
+  const lab=el("label",null,"الرقم السري للمشرف");lab.htmlFor="wsk";
+  const inp=el("input");inp.type="password";inp.id="wsk";inp.autocomplete="off";inp.setAttribute("inputmode","numeric");inp.dir="ltr";inp.style.textAlign="center";
+  const err=el("p","err");err.setAttribute("role","alert");
+  const go=el("button","btn","دخول");go.type="submit";
+  const bk=el("button","btn ghost","رجوع");bk.type="button";bk.onclick=back;
+  form.append(lab,inp,err,go,bk);
+  form.addEventListener("submit",async e=>{
+    e.preventDefault();go.disabled=true;await CAP.ready;err.textContent="";
+    if(WS_API){
+      const c=inp.value.trim().replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d));
+      try{const r=await wsApi({action:"list",code:c});go.disabled=false;
+        if(r&&r.ok){WSS.code=c;WSS.rows=r.rows||[];wsAdmin(back)}else{err.textContent=r&&r.error==="code"?"الرقم السري غير صحيح.":"تعذّر الاتصال بالخادم.";inp.select()}
+      }catch(_){go.disabled=false;err.textContent="تعذّر الاتصال بالخادم. تأكد من الإنترنت."}
+      return;
+    }
+    const h=await wsCodeHash();go.disabled=false;
+    if(wsCodeH(inp.value)===h){wsAdmin(back)}else{err.textContent="الرقم السري غير صحيح.";inp.select()}
+  });
+  f.append(form);app.append(f);inp.focus();
+}
+function wsEnter(back){CAP.ready.then(()=>{if(CAP.admin&&!WS_API)wsAdmin(back);else wsGate(back)})}
+
+/* ---- لوحة المشرف: نتائج أوراق المتقدمة وتصدير Excel ---- */
+async function wsAdmin(back){
+  clear();
+  const f=el("section","frame");
+  f.append(lattice(),el("h2",null,"نتائج أوراق المتقدمة"),el("div","who",MOSQUE+" · "+HALQA));
+  const tools=el("div","dash-tools");
+  const q=el("input");q.type="text";q.placeholder="بحث بالاسم أو الرقم";q.setAttribute("aria-label","بحث");q.style.cssText="width:auto;flex:1;min-width:9em;padding:6px 10px;font-size:1rem";
+  const lsel=el("select");lsel.setAttribute("aria-label","المستوى");
+  [["","كل المستويات"],["0","مبتدئ"],["1","متوسط"],["2","متقدم"]].forEach(([v,t])=>{const o=el("option",null,t);o.value=v;lsel.append(o)});
+  const rf=el("button","btn ghost","تحديث");rf.type="button";
+  const bk=el("button","btn ghost","رجوع");bk.type="button";bk.onclick=back;
+  tools.append(q,lsel,rf,bk);
+  const ex=el("div","dash-tools");
+  const xlB=el("button","btn","تصدير Excel");xlB.type="button";
+  const csvB=el("button","btn ghost","تصدير CSV");csvB.type="button";
+  const cdB=el("button","btn ghost","تغيير الرقم السري");cdB.type="button";
+  const sumB=el("button","btn ghost","ملخص الأسئلة");sumB.type="button";
+  const exMsg=el("span","note");
+  ex.append(xlB,csvB,sumB,cdB,exMsg);
+  const stats=el("div","stats"),alertBox=el("div"),sumBox=el("div"),holder=el("div","tbl"),detail=el("div"),copyBox=el("div"),cdBox=el("div");
+  f.append(tools,stats,alertBox,ex,cdBox,sumBox,holder,detail,copyBox);app.append(f);
+  let rows=[];
+  const qOf=id=>WS_BANK.find(x=>x.id===id);
+  const visible=()=>{const t=q.value.trim().toUpperCase(),l=lsel.value;
+    return rows.filter(r=>(!t||String(r.name||"").toUpperCase().includes(t)||String(r.sid||"").includes(t))&&(l===""||String(r.lv)===l))
+      .sort((a,b)=>String(b.finishedAt||b.startedAt||"").localeCompare(String(a.finishedAt||a.startedAt||"")))};
+  const tpsOf=r=>(r.tps||[]).map(t=>WS_TOPICS[t]?WS_TOPICS[t].name:t).join(" + ");
+  const cellOf=(r,i)=>{const it=(r.items||[])[i];if(!it)return "";const Q=qOf(it.q);if(!Q)return "";return it.ok?WS_LET[it.c]+" ✓":WS_LET[it.c]+" ✗ (الصواب "+WS_LET[Q.a]+")"};
+  function mainRows(list){
+    const mx=Math.max(1,...list.map(r=>r.n||0));
+    const head=["الاسم","رقم الطالب","التاريخ","المستوى","الأبواب","عدد الأسئلة","الإجابات الصحيحة","النسبة %"];
+    for(let i=1;i<=mx;i++)head.push("الإجابة "+i);
+    const data=list.map(r=>{const a=[r.name||"",r.sid||"",fmt(r.finishedAt||r.startedAt),LV[r.lv]?LV[r.lv].name:"",tpsOf(r),r.n||0,r.done?r.total:"",r.done?r.pct:""];
+      for(let i=0;i<mx;i++)a.push(cellOf(r,i));return a});
+    return {head,data};
+  }
+  function detailRows(list){
+    const head=["الاسم","رقم الطالب","التاريخ","المستوى","رقم السؤال في المحاولة","الباب","الورقة","رقم السؤال في الورقة","السؤال","إجابة الطالب","الإجابة الصحيحة","النتيجة"];
+    const data=[];
+    list.forEach(r=>(r.items||[]).forEach((it,i)=>{if(!it)return;const Q=qOf(it.q);if(!Q)return;
+      data.push([r.name||"",r.sid||"",fmt(r.finishedAt||r.startedAt),LV[r.lv]?LV[r.lv].name:"",i+1,WS_TOPICS[Q.t].name,Q.s,Q.n,Q.q,WS_LET[it.c]+" — "+Q.o[it.c],WS_LET[Q.a]+" — "+Q.o[Q.a],it.ok?"صحيحة":"خاطئة"])}));
+    return {head,data};
+  }
+  function showDetail(r){
+    detail.replaceChildren();
+    const box=el("div","review");box.style.marginTop="14px";
+    box.append(el("h3",null,"مراجعة: "+(r.name||"")));
+    const info=el("div","rv");
+    info.append(el("div","tag","رقم الطالب: "+(r.sid||"-")+" · "+(r.done?("التسليم: "+fmt(r.finishedAt)):"لم يُسلّم بعد")));
+    info.append(el("div","rq",`${LV[r.lv]?LV[r.lv].name:""} · ${tpsOf(r)}`));
+    if(r.done)info.append(el("div",null,`الدرجة ${r.total} من ${r.n} (${r.pct}٪)`));
+    box.append(info);let w=0;
+    (r.items||[]).forEach((it,i)=>{if(!it||it.ok)return;const Q=qOf(it.q);if(!Q)return;w++;const d=el("div","rv");
+      d.append(el("div","tag","السؤال "+toAr(i+1)+" (ورقة "+toAr(Q.s)+" س"+toAr(Q.n)+")"),el("div","rq",Q.q),el("div","wrong","إجابة الطالب: "+WS_LET[it.c]+" — "+Q.o[it.c]),el("div","right","الصواب: "+WS_LET[Q.a]+" — "+Q.o[Q.a]));box.append(d)});
+    if(!w)box.append(el("div","rv","لا توجد أخطاء في الأسئلة المُجاب عنها."));
+    detail.append(box);box.scrollIntoView({block:"nearest",behavior:"smooth"});
+  }
+  const qStats=list=>{const m={};list.forEach(r=>(r.items||[]).forEach(it=>{if(!it)return;const o=m[it.q]||(m[it.q]={n:0,w:0});o.n++;if(!it.ok)o.w++}));
+    return Object.entries(m).map(([id,o])=>({Q:qOf(id),n:o.n,w:o.w})).filter(x=>x.Q).sort((a,b)=>(b.w/b.n)-(a.w/a.n)||b.n-a.n)};
+  let sumOpen=false;
+  function drawSummary(){
+    sumBox.replaceChildren();if(!sumOpen)return;
+    const qs=qStats(visible());
+    const h=el("div","review");h.append(el("h3",null,"ملخص الأسئلة: الأكثر خطأً أولًا"));
+    if(!qs.length){h.append(el("p","note","لا بيانات بعد."));sumBox.append(h);return}
+    const t=el("table"),hd=el("tr");["#","الباب","الورقة / س","المستوى","الإجابات","الأخطاء","نسبة الخطأ","السؤال"].forEach(x=>hd.append(el("th",null,x)));t.append(hd);
+    qs.forEach((x,i)=>{const tr=el("tr"),p=Math.round(x.w/x.n*100);
+      [[i+1],[WS_TOPICS[x.Q.t].name],[toAr(x.Q.s)+" / "+toAr(x.Q.n)],[LV[x.Q.lv].name],[x.n],[x.w],[p+"٪"],[x.Q.q.length>70?x.Q.q.slice(0,70)+"…":x.Q.q]].forEach(([v],k)=>{const td=el("td",k===6&&p>=50?"bad":null,String(v));if(k===6&&p>=50){td.style.color="var(--bad,#b3261e)";td.style.fontWeight="700"}tr.append(td)});t.append(tr)});
+    const w=el("div","tbl");w.append(t);h.append(w);sumBox.append(h);
+  }
+  sumB.onclick=()=>{sumOpen=!sumOpen;sumB.textContent=sumOpen?"إخفاء ملخص الأسئلة":"ملخص الأسئلة";drawSummary();if(sumOpen)sumBox.scrollIntoView({block:"nearest",behavior:"smooth"})};
+  function drawAlerts(){
+    alertBox.replaceChildren();
+    const inc=rows.filter(r=>!r.done);
+    const st={};rows.forEach(r=>{const k=r.sid||r.name,o=st[k]||(st[k]={name:r.name,sid:r.sid,last:""});const d=r.done?String(r.finishedAt||r.startedAt||""):"";if(d>o.last)o.last=d});
+    const weekAgo=new Date(Date.now()-7*864e5).toISOString();
+    const idle=Object.values(st).filter(o=>!o.last||o.last<weekAgo);
+    if(!inc.length&&!idle.length)return;
+    const b=el("div","review");b.style.marginTop="10px";b.append(el("h3",null,"تنبيهات"));
+    if(inc.length){const d=el("div","rv");d.append(el("div","tag","محاولات لم تكتمل: "+toAr(inc.length)),el("div",null,inc.map(r=>(r.name||"-")+" ("+toAr((r.items||[]).filter(Boolean).length)+"/"+toAr(r.n||0)+")").join("، ")));b.append(d)}
+    if(idle.length){const d=el("div","rv");d.append(el("div","tag","لم يكمل ورقة خلال آخر ٧ أيام: "+toAr(idle.length)),el("div",null,idle.map(o=>(o.name||"-")+(o.last?" (آخر ورقة "+fmt(o.last)+")":" (لم يكمل أي ورقة)")).join("، ")));b.append(d)}
+    alertBox.append(b);
+  }
+  function draw(){
+    drawAlerts();drawSummary();
+    const fin=rows.filter(r=>r.done);
+    const avg=fin.length?Math.round(fin.reduce((a,r)=>a+(r.pct||0),0)/fin.length):0;
+    stats.replaceChildren();
+    [[new Set(rows.map(r=>r.sid)).size,"عدد الطلاب"],[fin.length,"محاولات مكتملة"],[fin.length?avg+"٪":"-","متوسط النسبة"]].forEach(([n,t])=>{const d=el("div","stat");d.append(el("b",null,String(n)),el("span",null,t));stats.append(d)});
+    const list=visible();holder.replaceChildren();
+    if(!list.length){holder.append(el("p","note",rows.length?"لا نتائج مطابقة للبحث.":"لا توجد نتائج بعد. تظهر هنا نتيجة كل محاولة في أوراق المتقدمة."));return}
+    const t=el("table"),hd=el("tr");
+    ["#","الاسم","الرقم","المستوى","الأبواب","الدرجة","النسبة","التسليم"].forEach((h,i)=>hd.append(el("th",(i===1||i===4||i===7)?null:"n",h)));t.append(hd);
+    const LBL=["#","الاسم","الرقم","المستوى","الأبواب","الدرجة","النسبة","التسليم"];
+    list.forEach((r,i)=>{
+      const tr=el("tr");tr.tabIndex=0;tr.style.cursor="pointer";
+      const cells=[[i+1,"n"],[r.name||"-","nm"],[r.sid||"-","n"],[LV[r.lv]?LV[r.lv].name:"-","n"],[tpsOf(r)||"-",""]];
+      if(r.done)cells.push([r.total+" / "+r.n,"n"],[(r.pct||0)+"٪","n"],[fmt(r.finishedAt),""]);
+      else cells.push(["لم يُكمل ("+(r.items||[]).filter(Boolean).length+" من "+r.n+")","pend"]);
+      cells.forEach(([x,c],idx)=>{const td=el("td",c,String(x));td.dataset.l=(!r.done&&idx===5)?"الحالة":LBL[idx];if(!r.done&&idx===5)td.colSpan=3;tr.append(td)});
+      const open=()=>showDetail(r);tr.onclick=open;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();open()}};
+      t.append(tr);
+    });
+    holder.append(t);
+  }
+  const stamp=()=>{const d=new Date();return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+"-"+pad(d.getHours())+pad(d.getMinutes())};
+  async function doExport(kind){
+    const list=visible();
+    if(!list.length){exMsg.textContent="لا توجد نتائج لتصديرها.";return}
+    const M=mainRows(list),D=detailRows(list);exMsg.textContent="";
+    try{
+      if(kind==="csv"){
+        const esc=v=>'"'+String(v).replace(/"/g,'""')+'"';
+        await wsSave("أوراق-المتقدمة-"+stamp()+".csv","﻿"+[M.head].concat(M.data).map(r=>r.map(esc).join(",")).join("\r\n"));
+      }else{
+        if(!window.XLSX)throw {code:"noxlsx"};
+        const wb=XLSX.utils.book_new();
+        const w1=XLSX.utils.aoa_to_sheet([M.head].concat(M.data));
+        w1["!cols"]=M.head.map((h,i)=>({wch:i===0?28:i===4?30:i===2?18:i<8?12:16}));
+        const w2=XLSX.utils.aoa_to_sheet([D.head].concat(D.data));
+        w2["!cols"]=D.head.map((h,i)=>({wch:i===0?28:i===8?60:i>=9?36:12}));
+        const QS=qStats(list);
+        const w3=XLSX.utils.aoa_to_sheet([["الباب","الورقة","رقم السؤال","المستوى","السؤال","عدد الإجابات","الأخطاء","نسبة الخطأ %"]].concat(QS.map(x=>[WS_TOPICS[x.Q.t].name,x.Q.s,x.Q.n,LV[x.Q.lv].name,x.Q.q,x.n,x.w,Math.round(x.w/x.n*100)])));
+        w3["!cols"]=[16,8,10,10,60,12,10,12].map(wch=>({wch}));
+        XLSX.utils.book_append_sheet(wb,w1,"الإجابات");XLSX.utils.book_append_sheet(wb,w2,"تفصيل الأسئلة");XLSX.utils.book_append_sheet(wb,w3,"ملخص الأسئلة");
+        wb.Workbook={Views:[{RTL:true}]};
+        await wsSave("أوراق-المتقدمة-"+stamp()+".xlsx",XLSX.write(wb,{bookType:"xlsx",type:"array"}));
+      }
+      exMsg.textContent="تم التصدير.";
+    }catch(e){
+      if(e&&e.code==="declined")exMsg.textContent="أُلغي الحفظ.";
+      else{exMsg.textContent="تعذّر الحفظ المباشر. انسخ الجدول والصقه في Excel.";
+        const txt=[M.head].concat(M.data).map(r=>r.join("\t")).join("\n");const ta=el("textarea");ta.readOnly=true;ta.value=txt;ta.style.cssText="width:100%;min-height:8em";copyBox.replaceChildren(ta);ta.select()}
+    }
+  }
+  cdB.onclick=()=>{
+    if(cdBox.firstChild){cdBox.replaceChildren();return}
+    if(!WS_API&&(!CAP.admin||!CAP.db)){cdBox.append(el("p","note","تغيير الرقم السري متاح لحساب المشرف الأساسي فقط."));return}
+    const w=el("div");w.style.cssText="display:grid;gap:8px;margin:8px 0";
+    const i=el("input");i.type="text";i.placeholder="الرقم السري الجديد (٤ خانات على الأقل)";i.dir="ltr";i.style.textAlign="center";
+    const ok=el("button","btn","حفظ الرقم الجديد");ok.type="button";const m=el("p","note","");
+    ok.onclick=async()=>{const v=i.value.trim();if(v.length<4){m.textContent="الرقم قصير.";return}
+      try{
+        if(WS_API){const r=await wsApi({action:"setcode",code:WSS.code,newcode:v});if(!(r&&r.ok))throw 0;WSS.code=v}
+        else await CAP.db.doc("settings/wscode").set({h:wsCodeH(v),at:new Date().toISOString()});
+        m.textContent="تم تغيير الرقم السري.";i.value="";
+      }catch(_){m.textContent="تعذّر الحفظ."}};
+    w.append(i,ok,m);cdBox.append(w);
+  };
+  async function load(){
+    holder.replaceChildren(el("p","note","جارٍ التحميل..."));
+    try{
+      if(WS_API){const r=await wsApi({action:"list",code:WSS.code});if(!(r&&r.ok))throw 0;rows=r.rows||[];draw();return}
+      const snap=await CAP.db.collection("ws").get();rows=[];
+      snap.docs.forEach(d=>{const x=d.data();Object.values(x.attempts||{}).forEach(a=>rows.push(Object.assign({name:x.name,sid:x.sid},a)))});
+      draw();
+    }catch(_){holder.replaceChildren(el("p","note","تعذّر تحميل النتائج. تأكد أنك مسجّل الدخول بحسابك في Claude ثم حدّث."))}
+  }
+  q.oninput=draw;lsel.onchange=draw;rf.onclick=load;xlB.onclick=()=>doExport("xlsx");csvB.onclick=()=>doExport("csv");
+  load();
+}
+
 function home(){
+  clear();
+  const f=el("section","frame");
+  f.append(lattice());
+  f.append(arch(true));
+  f.append(el("h2",null,"مرحبًا "+S.name.split(" ")[0]));
+  f.append(el("div","who",MOSQUE+" · "+HALQA+" · رقم الطالب: "+S.sid));
+  const a=el("button","btn big","أوراق المتقدمة");a.type="button";a.onclick=wsHome;
+  const b=el("button","btn big","اختبر نفسك");b.type="button";b.onclick=practiceHome;
+  const g=el("div","actions");g.style.cssText="display:grid;gap:12px;margin:18px 0";g.append(a,b);f.append(g);
+  f.append(el("p","hint","«أوراق المتقدمة»: أسئلة أوراق العمل المعتمدة، وتُحفظ نتيجتها عند المشرف. «اختبر نفسك»: أسئلة تدريبية متنوعة لا تُحفظ."));
+  const lsn=el("button","btn ghost listen-btn","🎧 الاستماع للمنظومة");lsn.type="button";lsn.onclick=listen;f.append(lsn);
+  const acts=el("div","actions");
+  const stb=el("button","btn ghost","📖 بطاقات الدراسة");stb.type="button";stb.onclick=()=>study(S.sel.tps[0]);acts.append(stb);
+  const sv=el("button","btn ghost","🔐 لوحة المشرف: أوراق المتقدمة");sv.type="button";sv.onclick=()=>wsEnter(home);acts.append(sv);
+  if(S.admin){const d=el("button","btn ghost","لوحة نتائج اختبر نفسك (قديمة)");d.type="button";d.onclick=dashboard;acts.append(d);const r2=el("button","btn ghost","مراجعة الأسئلة");r2.type="button";r2.onclick=reviewPage;acts.append(r2)}
+  f.append(acts);
+  const bk=el("button","btn ghost","تغيير الطالب");bk.type="button";bk.onclick=splash;f.append(bk);
+  app.append(f);
+}
+function practiceHome(){
   clear();
   const sel=S.sel;
   if(!sel.tps)sel.tps=["verses"];
@@ -1481,7 +2028,8 @@ function home(){
   const acts=el("div","actions");acts.append(go);const stb=el("button","btn ghost","📖 بطاقات الدراسة");stb.type="button";stb.onclick=()=>study(sel.tps[0]);acts.append(stb);
   if(S.admin){const d=el("button","btn ghost","لوحة النتائج");d.type="button";d.onclick=dashboard;acts.append(d);const r2=el("button","btn ghost","مراجعة الأسئلة");r2.type="button";r2.onclick=reviewPage;acts.append(r2)}
   f.append(acts);
-  if(!S.save)f.append(el("p","savenote bad",S.admin?"حساب المشرف: التجربة لا تُحفظ.":"لن تُحفظ نتيجتك عند المشرف لأنك لم تدخل بحسابك."));
+  const bkH=el("button","btn ghost","رجوع");bkH.type="button";bkH.onclick=home;acts.append(bkH);
+  f.append(el("p","savenote","«اختبر نفسك» للتدريب فقط ولا تُسجَّل نتيجته عند المشرف."));
   app.append(f);
 
   if(hist.length){
@@ -1519,7 +2067,7 @@ function startAttempt(){
   const seed=Math.floor(Math.random()*4294967295);
   const qs=buildMix(sel.lv,tps,sel.n,seed,ex,S.hide);
   if(qs.length<10)return false;
-  const A={id:newId(),lv:sel.lv,tp:tps.length===1?tps[0]:"mix",tps,n:qs.length,seed,startedAt:new Date().toISOString(),ans:{},done:false,total:0,pct:0,answered:0,qs};
+  const A={id:newId(),loc:true,lv:sel.lv,tp:tps.length===1?tps[0]:"mix",tps,n:qs.length,seed,startedAt:new Date().toISOString(),ans:{},done:false,total:0,pct:0,answered:0,qs};
   S.doc.attempts[A.id]=A;S.A=A;S.i=0;
   persist();
   question();
@@ -1629,7 +2177,7 @@ function result(A){
   h.append(ring,el("div","grade","التقدير: "+gradeOf(pct)),el("p","resmsg",resMsg(pct)),el("div","who",SHEIKH));
   f.append(h);
   const note=el("p","savenote");
-  if(A.pr){note.textContent="هذا تدريب: لا يُسجَّل في لوحة المشرف. ما أجبت عنه صوابًا خرج من قائمة أخطائك."}
+  if(A.pr||A.loc){note.textContent=A.pr?"هذا تدريب: لا يُسجَّل في لوحة المشرف. ما أجبت عنه صوابًا خرج من قائمة أخطائك.":"هذا تدريب (اختبر نفسك): لا يُسجَّل في لوحة المشرف. المسجَّل هو نتيجة «أوراق المتقدمة»."}
   else if(S.admin){note.textContent="هذه تجربة بحساب المشرف، ولم تُحفظ النتيجة."}
   else if(S.save){
     note.textContent="جارٍ حفظ نتيجتك...";
@@ -1637,7 +2185,7 @@ function result(A){
   }else{note.textContent="لم تُحفظ النتيجة عند المشرف لأنك لم تدخل بحسابك. صوّر هذه الشاشة وأرسلها له.";note.classList.add("bad")}
   f.append(note);
   const acts=el("div","actions");
-  const again=el("button","btn big","مسابقة جديدة");again.type="button";again.onclick=home;
+  const again=el("button","btn big","مسابقة جديدة");again.type="button";again.onclick=practiceHome;
   const homeB=el("button","btn ghost","العودة للصفحة الرئيسية");homeB.type="button";homeB.onclick=splash;
   acts.append(again);const stb2=el("button","btn ghost","📖 بطاقات الدراسة");stb2.type="button";stb2.onclick=()=>study(A.pr?null:(A.tps&&A.tps[0]));acts.append(stb2);
   if(wrongPool().length){const rb=el("button","btn ghost","أعد اختبار أخطائي");rb.type="button";rb.onclick=startReview;acts.append(rb)}
@@ -2145,7 +2693,7 @@ function study(tp){
   search.oninput=()=>{stQ=search.value;paint()};
   f.append(tabs,search,body);
   const acts=el("div","actions");
-  const bk=el("button","btn big","العودة والبدء بالمسابقة");bk.type="button";bk.onclick=home;
+  const bk=el("button","btn big","العودة والبدء بالمسابقة");bk.type="button";bk.onclick=practiceHome;
   acts.append(bk);f.append(acts);
   app.append(f);paint();
 }
