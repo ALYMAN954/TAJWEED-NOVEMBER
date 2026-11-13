@@ -4,6 +4,7 @@
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="manifest" href="jazariyya.webmanifest">
+<script src="config.js"></script>
 <meta name="theme-color" content="#13685d">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="الجزرية">
 <style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
@@ -421,12 +422,14 @@ html[data-style="modern"] body::before{opacity:.04}
 
 <script>
 /* ============ بيانات المسابقة (من الملفات المرفقة) ============ */
-const MOSQUE="جامع مبارك بن عسكر الهاجري", HALQA="حلقة متقدمة (أ)", SHEIKH="إشراف الشيخ بهاء عجمي حفظه الله";
+/* الإعدادات تُقرأ من config.js إن وُجد (رابط الخادم، اسم المسجد والحلقة والمشرف) */
+const CFG=window.APP_CONFIG||{};
+const WS_API=String(CFG.WS_API||"").trim();
+const MOSQUE=CFG.MOSQUE||"جامع مبارك بن عسكر الهاجري", HALQA=CFG.HALQA||"حلقة متقدمة (أ)", SHEIKH=CFG.SHEIKH||"إشراف الشيخ بهاء عجمي حفظه الله";
 const BLANK="＿";
 
 /* مستويات */
 /* رابط خادم الحفظ المستقل (Google Apps Script). اتركه فارغًا لاستعمال حفظ Claude */
-const WS_API="https://script.google.com/macros/s/AKfycbziE74yPM92habt0-Zq0Dr7FBsRUAIymzr_AKFrPPTiGEA0Z_LG16aAvjCRS3ZlEmjQFQ/exec";
 const LV=[
  {id:"b",name:"مبتدئ",desc:"أسئلة سهلة مباشرة: تذكّر الأبيات والأحكام الأساسية."},
  {id:"m",name:"متوسط",desc:"أسئلة متوسطة: ربط الأحكام بمواضعها وأدلتها، وتطبيقات لحون الأداء وعلامات الوقف."},
