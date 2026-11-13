@@ -21,7 +21,7 @@
 .versebox .vrow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .versebox .vbtn{flex:1 1 130px;padding:10px 8px;white-space:nowrap;font-size:1.05rem}
 </style></head><body>
-<title>مسابقة الجزرية</title>
+<title>الدورة التجويدية المتقدمة أ</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -425,7 +425,7 @@ html[data-style="modern"] body::before{opacity:.04}
 /* الإعدادات تُقرأ من config.js إن وُجد (رابط الخادم، اسم المسجد والحلقة والمشرف) */
 const CFG=window.APP_CONFIG||{};
 const WS_API=String(CFG.WS_API||"").trim();
-const MOSQUE=CFG.MOSQUE||"جامع مبارك بن عسكر الهاجري", HALQA=CFG.HALQA||"حلقة متقدمة (أ)", SHEIKH=CFG.SHEIKH||"إشراف الشيخ بهاء عجمي حفظه الله";
+const MOSQUE=CFG.MOSQUE||"جامع مبارك بن عسكر الهاجري", HALQA=CFG.HALQA||"دورة التجويد المتقدمة أ", SHEIKH=CFG.SHEIKH||"إشراف الشيخ بهاء عجمي حفظه الله";
 const BLANK="＿";
 
 /* مستويات */
@@ -1342,9 +1342,8 @@ function splash(){
   const f=el("section","frame splash");
   f.append(lattice());
   f.append(arch(false));
-  f.append(el("div","eyebrow","مسابقة المتون"));
   f.append(el("h1","mosque",MOSQUE));
-  f.append(el("div","halqa",HALQA));
+  f.append(el("div","halqa",CFG.TITLE||"الدورة التجويدية المتقدمة أ"));
   f.append(el("div","sheikh",SHEIKH));
   f.append(el("div","rule"));
   f.append(el("p","about","اكتب اسمك الكامل ورقم الطالب ثم اضغط دخول، وبعدها تختار المستوى والمبحث وعدد الأسئلة."));
@@ -1498,13 +1497,14 @@ const WS_DEF_H="16y8urvd3zw";
 const wsHash=s=>{let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return (4294967296*(2097151&h2)+(h1>>>0)).toString(36)};
 const wsCodeH=c=>wsHash("wsk|"+String(c).trim().replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)));
 const WSS={sel:{lv:0,tps:["mq","ta","rs"],n:10},doc:null,A:null,i:0};
-const wsPool=(lv,tps)=>WS_BANK.filter(q=>q.lv===lv&&tps.includes(q.t));
+const wsPool=(lv,tps)=>WS_BANK.filter(q=>(lv<0||q.lv===lv)&&tps.includes(q.t));
+const lvn=lv=>lv===-1?"كل المستويات":(LV[lv]?LV[lv].name:"");
 let wsChain=Promise.resolve();
 const wsLK=()=>"wsl|"+S.sid;
 function wsLocalAll(){try{return JSON.parse(localStorage.getItem(wsLK())||"{}")}catch(_){return {}}}
 function wsLocalPut(A){try{const o=wsLocalAll();o[A.id]=A;localStorage.setItem(wsLK(),JSON.stringify(o))}catch(_){}}
 function wsLocalDel(id){try{const o=wsLocalAll();delete o[id];localStorage.setItem(wsLK(),JSON.stringify(o))}catch(_){}}
-const wsLvName=A=>A.rv?"مراجعة أخطائي":(LV[A.lv]?LV[A.lv].name:"");
+const wsLvName=A=>A.rv?"مراجعة أخطائي":lvn(A.lv);
 async function wsMine(){
   const all=Object.assign({},wsLocalAll());
   try{
@@ -1572,7 +1572,10 @@ function wsHome(){
   mt.append(mb,wb);f.append(mt);
   wsMine().then(list=>{const w=wsWrongIds(list);wb.textContent="🔁 أخطائي ("+toAr(w.length)+")";wb.disabled=!w.length;
     wb.onclick=()=>{const qs=WS_BANK.filter(q=>w.includes(q.id));wsBegin(qs,{rv:true,lv:null,tps:[...new Set(qs.map(q=>q.t))]})}});
-  f.append(el("h3","sec","١. اختر المستوى"));
+  f.append(el("h3","sec","١. اختر المستوى أو كل الأسئلة"));
+  const allLv=el("button","pick lvall");allLv.type="button";allLv.style.cssText="width:100%;margin:0 0 10px";
+  allLv.append(el("b",null,"كل الأسئلة (جميع المستويات)"),el("span",null,"كل أسئلة الأوراق بترتيبها، دون ذكر المستوى"));
+  allLv.onclick=()=>{sel.lv=-1;paint()};f.append(allLv);
   const grid=el("div","pick-grid");
   const cards=LV.map((L,i)=>{const b=el("button","pick lv"+i);b.type="button";b.append(el("b",null,L.name),el("span",null,L.id==="b"?"أسئلة المستوى الأول في الورقة":L.id==="m"?"أسئلة المستوى الثاني في الورقة":"أسئلة المستوى الثالث في الورقة"));b.onclick=()=>{sel.lv=i;paint()};grid.append(b);return b});
   f.append(grid);
@@ -1597,6 +1600,7 @@ function wsHome(){
   minus.onclick=()=>setN(sel.n-1);plus.onclick=()=>setN(sel.n+1);rng.oninput=()=>setN(+rng.value);num.onchange=()=>setN(+num.value);
   allN.onclick=()=>setN(lim().a);
   function paint(){
+    allLv.classList.toggle("on",sel.lv===-1);allLv.setAttribute("aria-pressed",sel.lv===-1);
     cards.forEach((b,i)=>{b.classList.toggle("on",sel.lv===i);b.setAttribute("aria-pressed",sel.lv===i)});
     tb.forEach(({t,b,ic,cnt})=>{const on=sel.tps.includes(t);b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);ic.textContent=on?"✓":WS_TOPICS[t].icon;cnt.textContent=toAr(wsPool(sel.lv,[t]).length)+" سؤالًا"});
     hint.textContent="المحدد: "+sel.tps.map(t=>WS_TOPICS[t].name).join(" + ")+". تُعرض أول الأسئلة بترتيبها المتسلسل في الورقة كما هي، دون خلط أو حذف من الوسط.";
@@ -1765,7 +1769,7 @@ async function wsAdmin(back){
   const tools=el("div","dash-tools");
   const q=el("input");q.type="text";q.placeholder="بحث بالاسم أو الرقم";q.setAttribute("aria-label","بحث");q.style.cssText="width:auto;flex:1;min-width:9em;padding:6px 10px;font-size:1rem";
   const lsel=el("select");lsel.setAttribute("aria-label","المستوى");
-  [["","كل المستويات"],["0","مبتدئ"],["1","متوسط"],["2","متقدم"]].forEach(([v,t])=>{const o=el("option",null,t);o.value=v;lsel.append(o)});
+  [["","كل المستويات"],["-1","محاولات «كل الأسئلة»"],["0","مبتدئ"],["1","متوسط"],["2","متقدم"]].forEach(([v,t])=>{const o=el("option",null,t);o.value=v;lsel.append(o)});
   const rf=el("button","btn ghost","تحديث");rf.type="button";
   const bk=el("button","btn ghost","رجوع");bk.type="button";bk.onclick=back;
   tools.append(q,lsel,rf,bk);
@@ -1789,7 +1793,7 @@ async function wsAdmin(back){
     const mx=Math.max(1,...list.map(r=>r.n||0));
     const head=["الاسم","رقم الطالب","التاريخ","المستوى","الأبواب","عدد الأسئلة","الإجابات الصحيحة","النسبة %"];
     for(let i=1;i<=mx;i++)head.push("الإجابة "+i);
-    const data=list.map(r=>{const a=[r.name||"",r.sid||"",fmt(r.finishedAt||r.startedAt),LV[r.lv]?LV[r.lv].name:"",tpsOf(r),r.n||0,r.done?r.total:"",r.done?r.pct:""];
+    const data=list.map(r=>{const a=[r.name||"",r.sid||"",fmt(r.finishedAt||r.startedAt),(r.lv===-1||LV[r.lv])?lvn(r.lv):"",tpsOf(r),r.n||0,r.done?r.total:"",r.done?r.pct:""];
       for(let i=0;i<mx;i++)a.push(cellOf(r,i));return a});
     return {head,data};
   }
@@ -1797,7 +1801,7 @@ async function wsAdmin(back){
     const head=["الاسم","رقم الطالب","التاريخ","المستوى","رقم السؤال في المحاولة","الباب","الورقة","رقم السؤال في الورقة","السؤال","إجابة الطالب","الإجابة الصحيحة","النتيجة"];
     const data=[];
     list.forEach(r=>(r.items||[]).forEach((it,i)=>{if(!it)return;const Q=qOf(it.q);if(!Q)return;
-      data.push([r.name||"",r.sid||"",fmt(r.finishedAt||r.startedAt),LV[r.lv]?LV[r.lv].name:"",i+1,WS_TOPICS[Q.t].name,Q.s,Q.n,Q.q,WS_LET[it.c]+" — "+Q.o[it.c],WS_LET[Q.a]+" — "+Q.o[Q.a],it.ok?"صحيحة":"خاطئة"])}));
+      data.push([r.name||"",r.sid||"",fmt(r.finishedAt||r.startedAt),(r.lv===-1||LV[r.lv])?lvn(r.lv):"",i+1,WS_TOPICS[Q.t].name,Q.s,Q.n,Q.q,WS_LET[it.c]+" — "+Q.o[it.c],WS_LET[Q.a]+" — "+Q.o[Q.a],it.ok?"صحيحة":"خاطئة"])}));
     return {head,data};
   }
   function showDetail(r){
@@ -1806,7 +1810,7 @@ async function wsAdmin(back){
     box.append(el("h3",null,"مراجعة: "+(r.name||"")));
     const info=el("div","rv");
     info.append(el("div","tag","رقم الطالب: "+(r.sid||"-")+" · "+(r.done?("التسليم: "+fmt(r.finishedAt)):"لم يُسلّم بعد")));
-    info.append(el("div","rq",`${LV[r.lv]?LV[r.lv].name:""} · ${tpsOf(r)}`));
+    info.append(el("div","rq",`${(r.lv===-1||LV[r.lv])?lvn(r.lv):""} · ${tpsOf(r)}`));
     if(r.done)info.append(el("div",null,`الدرجة ${r.total} من ${r.n} (${r.pct}٪)`));
     box.append(info);let w=0;
     (r.items||[]).forEach((it,i)=>{if(!it||it.ok)return;const Q=qOf(it.q);if(!Q)return;w++;const d=el("div","rv");
@@ -1853,7 +1857,7 @@ async function wsAdmin(back){
     const LBL=["#","الاسم","الرقم","المستوى","الأبواب","الدرجة","النسبة","التسليم"];
     list.forEach((r,i)=>{
       const tr=el("tr");tr.tabIndex=0;tr.style.cursor="pointer";
-      const cells=[[i+1,"n"],[r.name||"-","nm"],[r.sid||"-","n"],[LV[r.lv]?LV[r.lv].name:"-","n"],[tpsOf(r)||"-",""]];
+      const cells=[[i+1,"n"],[r.name||"-","nm"],[r.sid||"-","n"],[(r.lv===-1||LV[r.lv])?lvn(r.lv):"-","n"],[tpsOf(r)||"-",""]];
       if(r.done)cells.push([r.total+" / "+r.n,"n"],[(r.pct||0)+"٪","n"],[fmt(r.finishedAt),""]);
       else cells.push(["لم يُكمل ("+(r.items||[]).filter(Boolean).length+" من "+r.n+")","pend"]);
       cells.forEach(([x,c],idx)=>{const td=el("td",c,String(x));td.dataset.l=(!r.done&&idx===5)?"الحالة":LBL[idx];if(!r.done&&idx===5)td.colSpan=3;tr.append(td)});
