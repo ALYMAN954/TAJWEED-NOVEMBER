@@ -1387,6 +1387,7 @@ function splash(){
     await loadRev();
     S.name=v;S.sid=sidv;
     S.doc={name:(own&&own.name)||v,sid:sidv,attempts:(own&&own.attempts)||{}};
+    S.A=null;S.i=0;
     WSS.doc=null;WSS.A=null;WSS.i=0;WSS.saved=null;
     if(usesAccount&&!own)persist();
     if(!usesAccount&&!S.admin){try{localStorage.setItem("worksheetProfileV1",JSON.stringify({name:v,sid:sidv}))}catch(_){}}
@@ -2044,6 +2045,15 @@ function home(){
   const bk=el("button","btn ghost","تغيير الطالب");bk.type="button";bk.onclick=splash;f.append(bk);
   app.append(f);
 }
+const practiceDraftKey=()=>"practice-draft|"+S.sid;
+function savePracticeDraft(A){
+  if(!A.loc&&!A.pr)return;
+  try{if(A.done)localStorage.removeItem(practiceDraftKey());else localStorage.setItem(practiceDraftKey(),JSON.stringify(A))}catch(_){}
+}
+function clearPracticeDraft(){try{localStorage.removeItem(practiceDraftKey())}catch(_){}}
+function loadPracticeDraft(){
+  try{const a=JSON.parse(localStorage.getItem(practiceDraftKey())||"null");return a&&(a.loc||a.pr)&&!a.done&&Array.isArray(a.qs)&&a.qs.length===a.n&&a.ans?a:null}catch(_){return null}
+}
 function practiceHome(){
   clear();
   const sel=S.sel;
@@ -2064,11 +2074,11 @@ function practiceHome(){
     f.append(st);
   }
 
-  const unfinished=attemptsList().find(a=>!a.done&&a.qs);
+  const unfinished=loadPracticeDraft()||(S.A&&(S.A.loc||S.A.pr)&&!S.A.done?S.A:null)||attemptsList().find(a=>!a.done&&a.qs);
   if(unfinished){
     const box=el("div","resume");
     box.append(el("div",null,`لديك مسابقة لم تكتمل: ${LV[unfinished.lv].name} · ${tpName(unfinished)} (${Object.keys(unfinished.ans||{}).length} من ${unfinished.n})`));
-    const b=el("button","btn","أكمل من حيث توقفت");b.type="button";b.onclick=()=>{S.A=unfinished;S.i=firstOpen();question()};
+    const b=el("button","btn","أكمل من حيث توقفت");b.type="button";b.onclick=()=>{S.A=unfinished;if(unfinished.loc)S.doc.attempts[unfinished.id]=unfinished;S.i=firstOpen();if(S.i<unfinished.qs.length)question()};
     box.append(b);f.append(box);
   }
   const wp=wrongPool();
@@ -2161,7 +2171,7 @@ function startReview(){
   const qs=wrongPool().slice(0,30);
   if(!qs.length)return false;
   const A={id:newId(),pr:true,lv:0,tp:"verses",n:qs.length,qs:qs.map(q=>JSON.parse(JSON.stringify(q))),ans:{},done:false,total:0,pct:0,answered:0};
-  S.A=A;S.i=0;question();return true;
+  clearPracticeDraft();S.A=A;S.i=0;question();return true;
 }
 function firstOpen(){const A=S.A;for(let i=0;i<A.qs.length;i++)if(!A.ans[i])return i;return A.qs.length}
 
@@ -2176,7 +2186,7 @@ function startAttempt(){
   const qs=buildMix(sel.lv,tps,sel.n,seed,ex,S.hide);
   if(qs.length<10)return false;
   const A={id:newId(),loc:true,lv:sel.lv,tp:tps.length===1?tps[0]:"mix",tps,n:qs.length,seed,startedAt:new Date().toISOString(),ans:{},done:false,total:0,pct:0,answered:0,qs};
-  S.doc.attempts[A.id]=A;S.A=A;S.i=0;
+  clearPracticeDraft();S.doc.attempts[A.id]=A;S.A=A;S.i=0;
   persist();
   question();
   return true;
@@ -2208,7 +2218,9 @@ function question(){
   const pf=el("i");pf.style.width=Math.round(S.i/n*100)+"%";dots.append(pf);
   const card=el("section","frame q");
   let blankEl=null;
-  const items=shuffle([{t:Q.a,ok:true},...Q.d.map(t=>({t,ok:false}))]);
+  const ordered=[{t:Q.a,ok:true},...Q.d.map(t=>({t,ok:false}))];
+  const order=A.loc||A.pr?(A.localChoiceOrder||={})[S.i]||((A.localChoiceOrder)[S.i]=shuffle(ordered.map((_,i)=>i))):shuffle(ordered.map((_,i)=>i));
+  const items=order.map(i=>ordered[i]);
   const btns=[];
   if(Q.tp&&TOPICS[Q.tp])card.append(el("div","qtag",TOPICS[Q.tp].name));
   card.append(el("p","qtext",Q.q));
@@ -2226,43 +2238,49 @@ function question(){
     });
     card.append(g);
   }
+  const nav=el("div","actions");
+  const prev=el("button","btn ghost","السؤال السابق");prev.type="button";prev.disabled=S.i===0;
+  prev.onclick=()=>{if(S.i>0){S.i--;question()}};
+  const menu=el("button","btn ghost","رجوع إلى قائمة الاختبار");menu.type="button";
+  menu.onclick=()=>{savePracticeDraft(A);practiceHome()};
+  nav.append(prev,menu);card.append(nav);
   const fbBox=el("div");card.append(fbBox);
-  btns.forEach(b=>b.addEventListener("click",()=>{
+  const choiceText=x=>Q.circ?x.textContent:x.querySelector(".tx").textContent;
+  function showPracticeAnswer(item,now){
+    const ok=item.ok;
+    btns.forEach(x=>{x.disabled=true;if(x._ok)x.classList.add("good");else if(choiceText(x)===item.c)x.classList.add("bad");else x.classList.add("dim")});
+    if(blankEl)blankEl.classList.add("ok");
+    const fb=el("div","fb "+(ok?"good":"bad"));fb.setAttribute("role","status");
+    const vd=el("div","verdict");vd.append(el("span","vi",ok?"✓":"✕"),el("strong",null,now?pick(ok?WORD_OK:WORD_NO):(ok?"إجابتك صحيحة":"إجابتك غير صحيحة")));fb.append(vd);
+    if(!ok){const c=el("div","correct");c.append(el("small",null,"الإجابة الصحيحة"),el("b",null,Q.a));fb.append(c)}
+    fbBox.append(fb);
+    if(Q.n){const ex=el("div","expl-box");ex.append(el("small",null,"الشرح"),el("p",null,Q.n));fbBox.append(ex)}
+    const vb=verseBox(Q);if(vb){fbBox.append(vb);if(now&&skin.va==="auto")vb._play()}
+    if(now){const ch=pick(ok?CHEER_OK:CHEER_NO),poem=el("div","poem");
+      poem.append(el("div",null,ch[0]));if(ch[1])poem.append(el("div",null,ch[1]));poem.append(el("small",null,"— "+ch[2]));fbBox.append(poem)}
+    const last=S.i===n-1;
+    const row=el("div","nextrow");const nx=el("button","btn",last?"عرض النتيجة":"السؤال التالي");nx.type="button";
+    nx.onclick=()=>{if(!last){S.i++;question()}else result(A)};
+    row.append(nx);fbBox.append(row);if(now){nx.focus({preventScroll:true});nx.scrollIntoView({block:"nearest",behavior:"smooth"})}
+  }
+  const saved=A.ans[S.i];
+  if(saved)showPracticeAnswer(saved,false);
+  else btns.forEach(b=>b.addEventListener("click",()=>{
     if(A.ans[S.i])return;
-    const ok=b._ok;
-    btns.forEach(x=>{x.disabled=true;if(x._ok)x.classList.add("good");else if(x===b)x.classList.add("bad");else x.classList.add("dim")});
-    if(blankEl){blankEl.classList.add("ok")}
-    const chosen=Q.circ?b.textContent:b.querySelector(".tx").textContent;
+    const ok=b._ok,chosen=choiceText(b);
     A.ans[S.i]=ok?{ok:true,c:chosen}:{ok:false,c:chosen,k:Q.k,q:Q.q+(Q.v?" — "+Q.v.r+" … "+Q.v.l:""),a:Q.a};
     A.answered=Object.keys(A.ans).length;
     A.total=Object.values(A.ans).filter(x=>x.ok).length;
     A.pct=Math.round(A.total/A.n*100);
-    const last=S.i===n-1;
     if(A.pr&&ok)removeWq(Q.k);
-    if(last){A.done=true;A.finishedAt=new Date().toISOString();
+    if(S.i===n-1){A.done=true;A.finishedAt=new Date().toISOString();
       if(!A.pr){
         A.ks=A.qs.map(q=>q.k).join("|");A.kl=A.qs.map(q=>q.k);
         A.wq=A.qs.filter((q,i)=>A.ans[i]&&!A.ans[i].ok).map(q=>JSON.parse(JSON.stringify(q)));
         if(!A.wq.length)delete A.wq;
         attemptsList().filter(a=>a.done&&a.wq&&a!==A).slice(7).forEach(a=>{delete a.wq});
       }}
-    persist();
-    const fb=el("div","fb "+(ok?"good":"bad"));fb.setAttribute("role","status");
-    const vd=el("div","verdict");vd.append(el("span","vi",ok?"✓":"✕"),el("strong",null,pick(ok?WORD_OK:WORD_NO)));
-    fb.append(vd);
-    if(!ok){const c=el("div","correct");c.append(el("small",null,"الإجابة الصحيحة"),el("b",null,Q.a));fb.append(c)}
-    fbBox.append(fb);
-    if(Q.n){const ex=el("div","expl-box");ex.append(el("small",null,"الشرح"),el("p",null,Q.n));fbBox.append(ex)}
-    const ch=pick(ok?CHEER_OK:CHEER_NO),poem=el("div","poem");
-    poem.append(el("div",null,ch[0]));if(ch[1])poem.append(el("div",null,ch[1]));
-    poem.append(el("small",null,"— "+ch[2]));
-    fbBox.append(poem);
-    const vb=verseBox(Q);if(vb){fbBox.insertBefore(vb,poem);if(skin.va==="auto")vb._play()}
-    const row=el("div","nextrow");
-    const nx=el("button","btn",last?"عرض النتيجة":"السؤال التالي");nx.type="button";
-    nx.onclick=()=>{if(!last){S.i++;question()}else result(A)};
-    row.append(nx);fbBox.append(row);nx.focus({preventScroll:true});
-    nx.scrollIntoView({block:"nearest",behavior:"smooth"});
+    savePracticeDraft(A);persist();showPracticeAnswer(A.ans[S.i],true);
   }));
   app.append(top,dots,card);
 }
