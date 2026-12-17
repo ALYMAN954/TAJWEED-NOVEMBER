@@ -1346,45 +1346,52 @@ function splash(){
   f.append(el("div","halqa",CFG.TITLE||"الدورة التجويدية المتقدمة أ"));
   f.append(el("div","sheikh",SHEIKH));
   f.append(el("div","rule"));
-  f.append(el("p","about","اكتب اسمك الكامل ورقم الطالب ثم اضغط دخول، وبعدها تختار المستوى والمبحث وعدد الأسئلة."));
+  f.append(el("p","about","اكتب اسمك الأول ثم اضغط دخول، وبعدها تختار المستوى والمبحث وعدد الأسئلة."));
   const form=el("form");
-  const lab=el("label",null,"الاسم الكامل");lab.htmlFor="nm";
-  const inp=el("input");inp.type="text";inp.id="nm";inp.autocomplete="name";inp.placeholder="الاسم الأول واسم الأب واسم العائلة";
+  const lab=el("label",null,"الاسم الأول");lab.htmlFor="nm";
+  const inp=el("input");inp.type="text";inp.id="nm";inp.autocomplete="given-name";inp.placeholder="اسمك الأول";inp.maxLength=60;
   const err=el("p","err");err.setAttribute("role","alert");
   const go=el("button","btn","دخول");go.type="submit";
-  const lab2=el("label",null,"رقم الطالب");lab2.htmlFor="sid";
-  const inp2=el("input");inp2.type="text";inp2.id="sid";inp2.autocomplete="off";inp2.placeholder="رقم الطالب في الحلقة";inp2.setAttribute("inputmode","text");inp2.dir="ltr";inp2.style.textAlign="right";
-  form.append(lab,inp,lab2,inp2,err,go);
-  form.addEventListener("submit",async e=>{
+  let recent=null;
+  try{const p=JSON.parse(localStorage.getItem("worksheetProfileV1")||"null");if(p&&typeof p.name==="string"&&/^N[0-9A-F]{18}$/.test(p.sid))recent=p}catch(_){}
+  const resume=recent?el("button","btn ghost","متابعة باسم "+recent.name):null;
+  if(resume){resume.type="button";resume.onclick=()=>enter(recent.name,recent);}
+  form.append(lab,inp,err,go);
+  if(resume)form.append(resume);
+  form.addEventListener("submit",e=>{
     e.preventDefault();
     const v=inp.value.trim().replace(/\s+/g," ");
-    const parts=v.split(" ").filter(w=>w.length>=2);
-    if(parts.length<2){err.textContent="اكتب اسمك الكامل (اسمان على الأقل) ثم اضغط دخول.";inp.focus();return}
-    const sidv=normId(inp2.value);
-    if(!sidv){err.textContent="اكتب رقم الطالب (من 3 إلى 20 حرفًا أو رقمًا).";inp2.focus();return}
-    err.textContent="";
-    
-    go.disabled=true;
-    await CAP.ready;
-    S.save=!!(CAP.db&&CAP.uid&&!CAP.admin);S.admin=CAP.admin;S.saved=null;
-    await loadRev();
-    S.name=v;S.sid=sidv;S.doc={name:v,sid:sidv,attempts:{}};
-    if(S.save){
-      let own=null;
-      try{const snap=await CAP.db.doc("results/"+CAP.uid).get();if(snap.exists)own=snap.data()}catch(_){}
-      if(own&&own.attempts){S.doc={name:own.name||v,sid:own.sid||sidv,attempts:own.attempts};S.name=S.doc.name;S.sid=S.doc.sid}
-      else{
-        const c=await claimId(sidv);
-        if(c!=="ok"){
-          err.textContent=c==="taken"?"رقم الطالب هذا مسجّل لحساب آخر. تأكد من الرقم، أو راجع المشرف.":"تعذّر التحقق من رقم الطالب الآن. حاول مرة أخرى بعد لحظات.";
-          go.disabled=false;return;
-        }
-        persist();
-      }
-    }
-    go.disabled=false;
-    home();
+    if(!v||v.length>60){err.textContent="اكتب اسمك الأول ثم اضغط دخول.";inp.focus();return}
+    enter(v,null);
   });
+  async function enter(v,resumeProfile){
+    go.disabled=true;if(resume)resume.disabled=true;err.textContent="";
+    const enable=()=>{go.disabled=false;if(resume)resume.disabled=false};
+    await CAP.ready;
+    const usesAccount=!!(CAP.db&&CAP.uid&&!CAP.admin);
+    let own=null;
+    if(usesAccount){
+      try{const sn=await CAP.db.doc("results/"+CAP.uid).get();if(sn.exists)own=sn.data()}
+      catch(_){err.textContent="تعذّر فتح ملفك الآن. حاول مرة أخرى بعد لحظات.";enable();return}
+    }
+    let sidv=own&&normId(own.sid);
+    if(!sidv){
+      if(resumeProfile&&!usesAccount)sidv=resumeProfile.sid;
+      else {
+        try{sidv="N"+Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>b.toString(16).padStart(2,"0")).join("").toUpperCase()}
+        catch(_){err.textContent="تعذّر إنشاء ملف الطالب. افتح الموقع في متصفح حديث.";enable();return}
+      }
+      if(usesAccount&&(await claimId(sidv))!=="ok"){err.textContent="تعذّر تجهيز ملف الطالب الآن. حاول مرة أخرى بعد لحظات.";enable();return}
+    }
+    S.save=usesAccount;S.admin=CAP.admin;S.saved=null;
+    await loadRev();
+    S.name=v;S.sid=sidv;
+    S.doc={name:(own&&own.name)||v,sid:sidv,attempts:(own&&own.attempts)||{}};
+    WSS.doc=null;WSS.A=null;WSS.i=0;WSS.saved=null;
+    if(usesAccount&&!own)persist();
+    if(!usesAccount&&!S.admin){try{localStorage.setItem("worksheetProfileV1",JSON.stringify({name:v,sid:sidv}))}catch(_){}}
+    enable();home();
+  }
   f.append(form);
   const cap=el("div","capbox");cap.id="capbox";f.append(cap);
   const sup=el("button","btn ghost","🔐 دخول المشرف: نتائج أوراق المتقدمة");sup.type="button";sup.style.marginTop="12px";sup.onclick=()=>wsEnter(splash);f.append(sup);
@@ -1580,6 +1587,8 @@ const wsPool=(lv,tps)=>WS_BANK.filter(q=>(lv<0||q.lv===lv)&&tps.includes(q.t));
 const lvn=lv=>lv===-1?"كل المستويات":(LV[lv]?LV[lv].name:"");
 let wsChain=Promise.resolve();
 const wsLK=()=>"wsl|"+S.sid;
+const studentNumberText=()=>/^N[0-9A-F]{18}$/.test(S.sid)?"":"رقم الطالب: "+S.sid;
+const studentNumberSuffix=()=>studentNumberText()?" · "+studentNumberText():"";
 function wsLocalAll(){try{return JSON.parse(localStorage.getItem(wsLK())||"{}")}catch(_){return {}}}
 function wsLocalPut(A){try{const o=wsLocalAll();o[A.id]=A;localStorage.setItem(wsLK(),JSON.stringify(o))}catch(_){}}
 function wsLocalDel(id){try{const o=wsLocalAll();delete o[id];localStorage.setItem(wsLK(),JSON.stringify(o))}catch(_){}}
@@ -1632,9 +1641,11 @@ function wsHome(){
   const sel=WSS.sel;
   const f=el("section","frame");
   f.append(lattice(),arch(true),el("h2",null,"أوراق المتقدمة"));
-  f.append(el("div","who",MOSQUE+" · "+HALQA+" · رقم الطالب: "+S.sid));
+  f.append(el("div","who",MOSQUE+" · "+HALQA+studentNumberSuffix()));
   f.append(el("p","about","أسئلة أوراق العمل المعتمدة في الحلقة بنصّها وترتيبها كما في الورقة. تُحفظ نتيجتك عند المشرف."));
-  const pend=Object.values(wsLocalAll()).filter(a=>!a.done&&(a.items||[]).filter(Boolean).length<a.n).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
+  const wsl=wsLocalAll();
+  if(WSS.A&&!WSS.A.done)wsl[WSS.A.id]=WSS.A;
+  const pend=Object.values(wsl).filter(a=>!a.done&&(a.items||[]).filter(Boolean).length<a.n).sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)))[0];
   if(pend){
     const box=el("div","resume");box.style.cssText="border:2px dashed var(--gold,#b8923a);border-radius:14px;padding:12px;margin:10px 0;display:grid;gap:8px";
     const done=(pend.items||[]).filter(Boolean).length;
@@ -1642,7 +1653,7 @@ function wsHome(){
     const rb=el("div","actions");
     const c1=el("button","btn","أكمل من حيث توقفت");c1.type="button";
     c1.onclick=async()=>{await wsLoadOwn();if(!pend.rv)WSS.doc.attempts[pend.id]=pend;WSS.A=pend;WSS.i=(pend.items||[]).filter(Boolean).length;WSS.saved=null;wsQuestion()};
-    const c2=el("button","btn ghost","تجاهلها");c2.type="button";c2.onclick=()=>{wsLocalDel(pend.id);wsHome()};
+    const c2=el("button","btn ghost","تجاهلها");c2.type="button";c2.onclick=()=>{wsLocalDel(pend.id);if(WSS.A?.id===pend.id)WSS.A=null;wsHome()};
     rb.append(c1,c2);box.append(rb);f.append(box);
   }
   const mt=el("div","actions");
@@ -1724,7 +1735,7 @@ function verseBoxAt(i,label){
 }
 async function wsMyResults(){
   clear();
-  const f=el("section","frame");f.append(lattice(),el("h2",null,"نتائجي في أوراق المتقدمة"),el("div","who",S.name+" · رقم الطالب: "+S.sid));
+  const f=el("section","frame");f.append(lattice(),el("h2",null,"نتائجي في أوراق المتقدمة"),el("div","who",S.name+studentNumberSuffix()));
   const hold=el("div");hold.append(el("p","note","جارٍ التحميل..."));f.append(hold);
   const acts=el("div","actions");const bk=el("button","btn ghost","رجوع");bk.type="button";bk.onclick=wsHome;acts.append(bk);f.append(acts);app.append(f);
   const list=(await wsMine()).filter(a=>a.done);
@@ -1758,28 +1769,38 @@ function wsQuestion(){
   const g=el("div","opts");const btns=[];
   Q.o.forEach((t,i)=>{const b=el("button","opt");b.type="button";b.append(el("span","mk",WS_LET[i]),el("span","tx",t));b._i=i;btns.push(b);g.append(b)});
   card.append(g);
+  const nav=el("div","actions");
+  const prev=el("button","btn ghost","السؤال السابق");prev.type="button";prev.disabled=WSS.i===0;
+  prev.onclick=()=>{if(WSS.i>0){WSS.i--;wsQuestion()}};
+  const menu=el("button","btn ghost","رجوع إلى قائمة الاختبار");menu.type="button";
+  menu.onclick=()=>{wsLocalPut(A);wsHome()};
+  nav.append(prev,menu);card.append(nav);
   const fbBox=el("div");card.append(fbBox);
-  btns.forEach(b=>b.addEventListener("click",()=>{
-    if(A.items[WSS.i])return;
-    const ok=b._i===Q.a;
-    btns.forEach(x=>{x.disabled=true;if(x._i===Q.a)x.classList.add("good");else if(x===b)x.classList.add("bad");else x.classList.add("dim")});
-    A.items[WSS.i]={q:Q.id,c:b._i,ok};
-    A.total=A.items.filter(x=>x&&x.ok).length;A.pct=Math.round(A.total/n*100);
+  function showWSAnswer(item,now){
+    const ok=item.ok;
+    btns.forEach(x=>{x.disabled=true;if(x._i===Q.a)x.classList.add("good");else if(x._i===item.c)x.classList.add("bad");else x.classList.add("dim")});
     const last=WSS.i===n-1;
-    if(last){A.done=true;A.finishedAt=new Date().toISOString()}
-    wsPersist();
     const fb=el("div","fb "+(ok?"good":"bad"));fb.setAttribute("role","status");
-    const vd=el("div","verdict");vd.append(el("span","vi",ok?"✓":"✕"),el("strong",null,pick(ok?WORD_OK:WORD_NO)));fb.append(vd);
+    const vd=el("div","verdict");vd.append(el("span","vi",ok?"✓":"✕"),el("strong",null,now?pick(ok?WORD_OK:WORD_NO):(ok?"إجابتك صحيحة":"إجابتك غير صحيحة")));fb.append(vd);
     if(!ok){const c=el("div","correct");c.append(el("small",null,"الإجابة الصحيحة"),el("b",null,WS_LET[Q.a]+" — "+Q.o[Q.a]));fb.append(c)}
     fbBox.append(fb);
     const vi=WS_VERSE[Q.id];
-    if(vi!=null){const vb=verseBoxAt(vi,"البيت من المنظومة");if(vb){fbBox.append(vb);if(skin.va==="auto")vb._play()}}
-    const ch=pick(ok?CHEER_OK:CHEER_NO),poem=el("div","poem");
-    poem.append(el("div",null,ch[0]));if(ch[1])poem.append(el("div",null,ch[1]));
-    poem.append(el("small",null,"— "+ch[2]));fbBox.append(poem);
+    if(vi!=null){const vb=verseBoxAt(vi,"البيت من المنظومة");if(vb){fbBox.append(vb);if(now&&skin.va==="auto")vb._play()}}
+    if(now){const ch=pick(ok?CHEER_OK:CHEER_NO),poem=el("div","poem");
+      poem.append(el("div",null,ch[0]));if(ch[1])poem.append(el("div",null,ch[1]));poem.append(el("small",null,"— "+ch[2]));fbBox.append(poem)}
     const row=el("div","nextrow");const nx=el("button","btn",last?"عرض النتيجة":"السؤال التالي");nx.type="button";
     nx.onclick=()=>{if(!last){WSS.i++;wsQuestion()}else wsResult(A)};
-    row.append(nx);fbBox.append(row);nx.focus({preventScroll:true});nx.scrollIntoView({block:"nearest",behavior:"smooth"});
+    row.append(nx);fbBox.append(row);if(now){nx.focus({preventScroll:true});nx.scrollIntoView({block:"nearest",behavior:"smooth"})}
+  }
+  const saved=A.items[WSS.i];
+  if(saved)showWSAnswer(saved,false);
+  else btns.forEach(b=>b.addEventListener("click",()=>{
+    if(A.items[WSS.i])return;
+    const item={q:Q.id,c:b._i,ok:b._i===Q.a};
+    A.items[WSS.i]=item;
+    A.total=A.items.filter(x=>x&&x.ok).length;A.pct=Math.round(A.total/n*100);
+    if(WSS.i===n-1){A.done=true;A.finishedAt=new Date().toISOString()}
+    wsPersist();showWSAnswer(item,true);
   }));
   app.append(top,dots,card);
 }
@@ -1787,7 +1808,7 @@ function wsResult(A){
   clear();
   const f=el("section","frame");f.append(lattice());
   const h=el("div","res-head");
-  h.append(el("div","eyebrow","نتيجة أوراق المتقدمة"),el("div","res-name",S.name),el("div","who",MOSQUE+" · "+HALQA),el("div","who","رقم الطالب: "+S.sid),el("div","who",wsLvName(A)+" · "+A.tps.map(t=>WS_TOPICS[t].name).join(" + ")));
+  h.append(el("div","eyebrow","نتيجة أوراق المتقدمة"),el("div","res-name",S.name),el("div","who",MOSQUE+" · "+HALQA),el("div","who",studentNumberText()),el("div","who",wsLvName(A)+" · "+A.tps.map(t=>WS_TOPICS[t].name).join(" + ")));
   const ring=el("div","ring");ring.style.setProperty("--p",A.pct);
   const inner=el("div");inner.append(el("b",null,toAr(A.total)+" / "+toAr(A.n)),el("small",null,toAr(A.pct)+"٪"));ring.append(inner);
   h.append(ring,el("div","grade","التقدير: "+gradeOf(A.pct)),el("p","resmsg",resMsg(A.pct)),el("div","who",SHEIKH));f.append(h);
@@ -2008,8 +2029,8 @@ function home(){
   const f=el("section","frame");
   f.append(lattice());
   f.append(arch(true));
-  f.append(el("h2",null,"مرحبًا "+S.name.split(" ")[0]));
-  f.append(el("div","who",MOSQUE+" · "+HALQA+" · رقم الطالب: "+S.sid));
+  f.append(el("h2",null,"مرحبًا "+S.name));
+  f.append(el("div","who",MOSQUE+" · "+HALQA));
   const a=el("button","btn big","أوراق المتقدمة");a.type="button";a.onclick=wsHome;
   const b=el("button","btn big","اختبر نفسك");b.type="button";b.onclick=practiceHome;
   const g=el("div","actions");g.style.cssText="display:grid;gap:12px;margin:18px 0";g.append(a,b);f.append(g);
@@ -2031,7 +2052,7 @@ function practiceHome(){
   f.append(lattice());
   f.append(arch(true));
   f.append(el("h2",null,"مرحبًا "+S.name.split(" ")[0]));
-  f.append(el("div","who",MOSQUE+" · "+HALQA+" · رقم الطالب: "+S.sid));
+  f.append(el("div","who",MOSQUE+" · "+HALQA+studentNumberSuffix()));
   const lsn=el("button","btn ghost listen-btn","🎧 الاستماع للمنظومة");lsn.type="button";lsn.onclick=listen;f.append(lsn);
 
   const hist=attemptsList().filter(a=>a.done);
@@ -2256,7 +2277,7 @@ function result(A){
   h.append(el("div","eyebrow","نتيجة الفحص"));
   h.append(el("div","res-name",S.name));
   h.append(el("div","who",MOSQUE+" · "+HALQA));
-  h.append(el("div","who","رقم الطالب: "+S.sid));
+  h.append(el("div","who",studentNumberText()));
   h.append(el("div","who",A.pr?"مراجعة أخطائي (تدريب)":`${LV[A.lv].name} · ${tpName(A)}`));
   const ring=el("div","ring");ring.style.setProperty("--p",pct);
   const inner=el("div");inner.append(el("b",null,toAr(total)+" / "+toAr(n)),el("small",null,toAr(pct)+"٪"));
