@@ -1558,7 +1558,7 @@ const WS_RAW=[
 [14,1,"lh",2,"اللحن الأدائي المتوقع في كلمة ﴿فَاسْتَقِيمَا﴾ … وعلاجه …",["اللحن: اختلاس حركة الميم. العلاج: نبر الميم","اللحن: الإيهام بأنها للمثنى. العلاج: عدم نبر الياء","اللحن: الإيهام بأنها كلمتين. العلاج: عدم نبر الميم","اللحن: الإيهام بأنها كلمتين. العلاج: عدم نبر الياء"],"ج"],
 [14,2,"lh",1,"اللحن الأدائي عند قراءة ﴿مُنْهَمِرٍ﴾ هو …",["أداؤها مشددة الراء","أداؤها مخففة الراء","الاختلاس","أداؤها ككلمتين (مفصولة)"],"أ"],
 [14,3,"lh",3,"اللحن الأدائي عند قراءة ﴿حَاضِرِي الْمَسْجِدِ﴾ هو …",["أداؤها أداء المثنى","أداؤها أداء الجمع","أداؤها أداء المفرد","الاختلاس"],"ج"],
-[14,4,"lh",1,"اللحن الأدائي عند قراءة ﴿فَقَسَتْ﴾ هو …",["أداؤها أداء المثنى","أداؤها أداء الجمع","أداؤها ككلمة واحدة من القفس","الاختلاس"],"ج"],
+[14,4,"lh",1,"اللحن الأدائي عند قراءة ﴿فَقَسَتْ﴾ هو …",["أداؤها أداء المثنى","أداؤها أداء الجمع","أداؤها ككلمة واحدة من الفقس","الاختلاس"],"ج"],
 [14,5,"lh",2,"اللحن الأدائي المتوقع في كلمة ﴿أَسْلِحَتَكُمْ﴾ اختلاس حركة …",["الحاء","التاء","الكاف","اللام"],"ب"],
 [14,6,"lh",3,"اللحن الأدائي عند قراءة ﴿رِحْلَةَ الشِّتَاءِ﴾ هو …",["أداؤها أداء المثنى","أداؤها أداء الجمع","أداؤها ككلمة واحدة","الاختلاس"],"أ"],
 [14,7,"lh",2,"لحن الأداء المتوقع عند قراءة كلمة (مُعْجِزِي) من قوله تعالى: ﴿وَاعْلَمُوا أَنَّكُمْ غَيْرُ مُعْجِزِي اللَّهِ وَأَنَّ اللَّهَ مُخْزِي الْكَافِرِينَ﴾",["أداؤها ككلمتين (مفصولة)","الاختلاس","أداؤها أداء المفرد","أداؤها أداء الجمع"],"ج"],
@@ -1569,7 +1569,6 @@ const WS_RAW=[
 const WS_BANK=WS_RAW.map(([s,n,t,lv,q,o,a,context],i)=>({id:"w"+s+"_"+n,s,n,t,lv:lv-1,q:(context?context+"\n":"")+q.replace(/[⟦⟧]/g,""),qh:q,o,a:"أبجد".indexOf(a.replace("أ","أ")),context,ord:i}));
 const WS_NEW_SHEETS={13:"الصورة الأولى",14:"الصورة الثانية",15:"ورقة اللمحات"};
 const wsSheetLabel=Q=>WS_NEW_SHEETS[Q.s]||(Q.s>=8?"الصفحة "+toAr(Q.s-7):"الورقة "+toAr(Q.s));
-const WS_DOCS=[{"title":"اللمحات اللغوية","path":"quizzes/%D8%A7%D9%84%D9%84%D9%85%D8%AD%D8%A7%D8%AA%20%D8%A7%D9%84%D9%84%D8%BA%D9%88%D9%8A%D8%A9%20-%20%D8%AA%D9%81%D8%B1%D9%8A%D8%BA%20%D8%A7%D9%84%D8%A3%D8%B3%D8%A6%D9%84%D8%A9.docx"},{"title":"لحون الأداء","path":"quizzes/%D9%84%D8%AD%D9%88%D9%86%20%D8%A7%D9%84%D8%A3%D8%AF%D8%A7%D8%A1%20-%20%D8%AA%D9%81%D8%B1%D9%8A%D8%BA%20%D8%A7%D9%84%D8%A3%D8%B3%D8%A6%D9%84%D8%A9.docx"}];
 
 /* ============ أوراق المتقدمة ============ */
 const WS_LET=["أ","ب","ج","د"];
@@ -1662,9 +1661,6 @@ function wsHome(){
   const th=el("div","tophead");th.append(el("h3","sec","٢. اختر بابًا أو أكثر"));
   const allB=el("button","btn ghost small","");allB.type="button";th.append(allB);f.append(th);
   const tl=el("div","topic-list"),hint=el("p","hint");f.append(tl,hint);
-  const docs=el("details","about");docs.append(el("summary",null,"تحميل ورقتَي الأسئلة (Word)"));
-  const dlinks=el("div","actions");
-  WS_DOCS.forEach(w=>{const a=el("a","btn ghost",w.title);a.href=w.path;a.download="";dlinks.append(a)});docs.append(dlinks);f.append(docs);
   const keys=Object.keys(WS_TOPICS);
   const tb=keys.map(t=>{const b=el("button","topic");b.type="button";const ic=el("span","ic",WS_TOPICS[t].icon);const cnt=el("em","new","");b.append(ic,el("span",null,WS_TOPICS[t].name),cnt);
     b.onclick=()=>{if(sel.tps.includes(t)){if(sel.tps.length>1)sel.tps=sel.tps.filter(x=>x!==t)}else sel.tps=keys.filter(x=>sel.tps.includes(x)||x===t);paint()};tl.append(b);return {t,b,ic,cnt}});
